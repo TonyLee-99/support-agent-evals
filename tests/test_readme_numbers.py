@@ -181,7 +181,7 @@ def test_judge_refund_field_flip_is_disclosed():
     assert "baseline S011 failed goal handling only because" in flat and "read 40%, not 35%" in flat
 
 
-def test_codex1_rescore_of_recorded_grades_is_reproducible_and_reported(tmp_path, monkeypatch):
+def test_rescore_of_recorded_grades_is_reproducible_and_reported(tmp_path, monkeypatch):
     import importlib.util
     spec = importlib.util.spec_from_file_location("rescore", ROOT / "scripts/rescore_scenarios.py")
     mod = importlib.util.module_from_spec(spec)

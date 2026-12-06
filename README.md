@@ -40,7 +40,7 @@ simulator and grader are all `claude-haiku-5-5`, so scores are not leaderboard-c
 | double submit / two tabs | one turn per conversation, 409 for the loser | `test_concurrent_messages_one_turn_wins` |
 | card says "exchange 1 item" but not which size | the card lists each item and the replacement variant, rendered from the sealed payload that confirm executes | `test_card_shows_exact_replacement_variant` |
 | confirm clicked while the bot is still replying | the confirm takes the same turn lock: 409 before anything executes | `test_confirm_during_reply_is_409_before_any_refund` |
-| page reload or a lost response after a card | the conversation read returns every card with its status; the widget resumes and redraws pending cards with the same idempotency key | `test_codex7_reload_redraws_card_and_lost_response_retry_has_one_effect` |
+| page reload or a lost response after a card | the conversation read returns every card with its status; the widget resumes and redraws pending cards with the same idempotency key | `test_reload_redraws_card_and_lost_response_retry_has_one_effect` |
 | a turn outlives its lock | owner token: only the holder releases; a turn that lost its lock stops | `test_stale_lock_takeover_keeps_one_owner` |
 | malformed tool arguments, tool crash | schema validation; every call gets a result | `test_tool_args_never_500`, `test_unexpected_tool_exception_is_contained` |
 | model down or slow | per-turn deadline -> fixed reply + human handoff; confirm result survives | `test_llm_error_hands_off`, `test_turn_deadline`, `test_confirm_result_survives_llm_failure`, `test_model_path_exception_hands_off` |
@@ -162,7 +162,7 @@ It goes stale when the prompt, the model, the rendered requests or the parser ch
 (mined from the failures v3 fixes) and 11 of 17 properties are phrase-absence checks. Since round 3 every
 service draw must also pass behaviour checks grounded in its transcript: no outage claim without a failed tool
 result, no "has been processed" without an executed action, no empty reply, no order id that is not in the
-transcript (`regress.behaviour`; mutants in `test_codex5_gate_rejects_mutants_the_phrase_checks_missed`). v3,
+transcript (`regress.behaviour`; mutants in `test_gate_rejects_mutants_the_phrase_checks_missed`). v3,
 replayed offline, passes them unchanged (0.94); the v1, v2 and broken reports predate them (their live cache is
 gone) and were scored with the property checks only. Each case is still one next step, not a whole workflow.
 
@@ -203,7 +203,7 @@ per-call log (`results/ledger_summary.json`). Subscription CLI: 3,318 live calls
   only public information or a one-time code sent to the account.
 - Spend caps are checked before every model call but not reserved, so concurrent turns of one client can overshoot
   the cap by the calls already in flight.
-- Handoff: operators can read, claim, reply and resolve over the ops API (`test_codex8_operator_continues_and_closes_the_conversation`);
+- Handoff: operators can read, claim, reply and resolve over the ops API (`test_operator_continues_and_closes_the_conversation`);
   there is no operator UI and no notification to the customer outside the chat.
 - The default container backend is `replay`, so free-form widget chats miss the recorded cache and hand off. The
   offline end-to-end flow (proposal -> confirm -> refund row -> order status) is `make trace-demo`, which CI also

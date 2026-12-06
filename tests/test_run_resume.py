@@ -20,7 +20,7 @@ def test_resume_rejects_config_change(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("field,value", [("backend_arg", "anthropic"), ("source_sha256", "0" * 16),
                                          ("tau2_commit", "deadbeef")])
-def test_codex2_resume_rejects_backend_or_source_change(tmp_path, monkeypatch, field, value):
+def test_resume_rejects_backend_or_source_change(tmp_path, monkeypatch, field, value):
     monkeypatch.setattr(run, "RESULTS", tmp_path)
     d = tmp_path / "r1"
     d.mkdir()

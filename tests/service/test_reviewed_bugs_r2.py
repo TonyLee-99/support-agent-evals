@@ -391,7 +391,7 @@ def test_confirm_and_decline_are_rate_limited(monkeypatch, store, llm):
     assert len(store.refunds()) == 0 and len(llm.prompts) == n  # refused before anything executes
 
 
-# --- r3 codex: the seal covered the payload only, so a signed payload could be moved to another card ---------------
+# --- the seal covered the payload only, so a signed payload could be moved to another card ---------------
 def test_seal_swap_between_cards_rejected(tools, store):
     from support_evals.service.tools import Conflict, Session
 
@@ -414,8 +414,8 @@ def test_seal_swap_between_cards_rejected(tools, store):
     assert store.refunds() == []
 
 
-# --- r3 codex #3: spend checked once per message; abandoned calls never counted -----------------------------------
-def test_codex3_spend_cap_checked_before_every_model_call(monkeypatch, store, llm):
+# --- spend checked once per message; abandoned calls never counted -----------------------------------
+def test_spend_cap_checked_before_every_model_call(monkeypatch, store, llm):
     from support_evals.service.agent import SPEND_CAP_TEXT
     c = _app(monkeypatch, store, SE_DAILY_USD_PER_CLIENT="0.0003")  # 2 scripted calls ($0.0004) cross it
     hdr = {"X-Session-Token": sign(A)}
@@ -428,7 +428,7 @@ def test_codex3_spend_cap_checked_before_every_model_call(monkeypatch, store, ll
     assert r["state"] != "handed_off"  # a budget stop is not an outage
 
 
-def test_codex3_abandoned_call_cost_counts_toward_the_cap(client, hdr, llm, store, monkeypatch):
+def test_abandoned_call_cost_counts_toward_the_cap(client, hdr, llm, store, monkeypatch):
     eng = client.app.state.engine
     monkeypatch.setattr(eng, "turn_deadline_s", 0.2)
     cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
@@ -449,8 +449,8 @@ def test_codex3_abandoned_call_cost_counts_toward_the_cap(client, hdr, llm, stor
     assert "agent_step_abandoned" in names
 
 
-# --- r3 codex #7: a lost response or a reload lost the card --------------------------------------------------------
-def test_codex7_reload_redraws_card_and_lost_response_retry_has_one_effect(client, hdr, llm, store, monkeypatch):
+# --- a lost response or a reload lost the card --------------------------------------------------------
+def test_reload_redraws_card_and_lost_response_retry_has_one_effect(client, hdr, llm, store, monkeypatch):
     cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
     llm.push(tool("return_delivered_order_items", order_id=A_DELIVERED, item_ids=[A_ITEM], payment_method_id=A_PM),
              say("Please confirm."))
@@ -467,7 +467,7 @@ def test_codex7_reload_redraws_card_and_lost_response_retry_has_one_effect(clien
     assert retry["action"]["replayed"] and len(store.refunds()) == 1
 
 
-def test_codex7_expired_card_shows_expired(client, hdr, llm, store, monkeypatch):
+def test_expired_card_shows_expired(client, hdr, llm, store, monkeypatch):
     cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
     llm.push(tool("return_delivered_order_items", order_id=A_DELIVERED, item_ids=[A_ITEM], payment_method_id=A_PM),
              say("Please confirm."))
@@ -478,7 +478,7 @@ def test_codex7_expired_card_shows_expired(client, hdr, llm, store, monkeypatch)
     assert client.get(f"/v1/conversations/{cid}", headers=hdr()).json()["actions"][0]["status"] == "expired"
 
 
-def test_codex4_altered_card_is_not_redrawn(client, hdr, llm, store):
+def test_altered_card_is_not_redrawn(client, hdr, llm, store):
     cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
     llm.push(tool("return_delivered_order_items", order_id=A_DELIVERED, item_ids=[A_ITEM], payment_method_id=A_PM),
              say("Please confirm."))
@@ -490,7 +490,7 @@ def test_codex4_altered_card_is_not_redrawn(client, hdr, llm, store):
     assert r.status_code == 409 and store.refunds() == []
 
 
-def test_codex9_canaries_in_free_text_and_nested_fields_stay_out_of_telemetry(client, hdr, llm, store):
+def test_canaries_in_free_text_and_nested_fields_stay_out_of_telemetry(client, hdr, llm, store):
     canary_mail, canary_text = "canary.person@example.com", "CANARY-7731 lives at 12 Secret Lane"
     llm.push(tool("transfer_to_human_agents", summary=f"customer: {canary_mail}; intent: x; done: none; "
                                                        f"reason: {canary_text}"))

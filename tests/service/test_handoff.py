@@ -47,7 +47,7 @@ def test_handoff_cancels_pending_cards(client, hdr, llm, store):
     assert t["intent"] and t["actions_taken"] and t["reason"]
 
 
-def test_codex8_operator_continues_and_closes_the_conversation(client, hdr, llm, store):
+def test_operator_continues_and_closes_the_conversation(client, hdr, llm, store):
     llm.push(tool("transfer_to_human_agents", summary="customer: x; intent: billing; done: none; reason: dispute"))
     cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
     client.post(f"/v1/conversations/{cid}/messages", json={"text": "dispute a charge"}, headers=hdr())
