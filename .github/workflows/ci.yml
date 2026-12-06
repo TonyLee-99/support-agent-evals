@@ -13,3 +13,15 @@ jobs:
       - run: make check
         env:
           SE_LLM_BACKEND: replay
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t support-agent-evals .
+      - name: container serves the widget and passes its probes; prod mode refuses default secrets
+        run: |
+          docker run -d --name svc -p 8000:8000 -e SE_ENV=demo -e SE_LLM_BACKEND=replay support-agent-evals
+          for i in $(seq 1 30); do curl -sf localhost:8000/readyz && break; sleep 1; done
+          curl -sf localhost:8000/healthz
+          curl -sf localhost:8000/widget/widget.js > /dev/null
+          ! docker run --rm -e SE_LLM_BACKEND=anthropic support-agent-evals

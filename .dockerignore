@@ -1,0 +1,12 @@
+*
+!docker/requirements.txt
+!src/support_evals
+!tests/fixtures/retail_small.json
+!cache/ci
+!web/widget/package.json
+!web/widget/package-lock.json
+!web/widget/tsconfig.json
+!web/widget/src
+!web/widget/index.html
+!web/widget/widget.css
+**/__pycache__

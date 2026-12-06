@@ -1,0 +1,18 @@
+# Local demo: `docker compose up`, then open http://localhost:8000/widget (add ?debug for the trace button).
+# SE_ENV=demo allows the built-in dev secrets and the demo login; any other SE_ENV refuses to start without real
+# secrets (see src/support_evals/service/config.py). The default model backend is `replay`: requests that are not
+# in the committed cache get the "connecting you to a human" reply and a handoff, so the stack runs with no key.
+# For live replies: SE_LLM_BACKEND=anthropic and ANTHROPIC_API_KEY in your shell (billed to your key).
+services:
+  service:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      SE_ENV: demo
+      SE_DB: /app/data/service.sqlite
+      SE_LLM_BACKEND: ${SE_LLM_BACKEND:-replay}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SE_CACHE_DIR: /app/data/llm_cache
+    volumes: ["service-data:/app/data"]
+volumes:
+  service-data:

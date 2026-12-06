@@ -159,11 +159,15 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
             raise HTTPException(404, "unknown user")
         return {"session_token": sign(body.user_id)}
 
+    def visible(cid: str) -> list[dict[str, Any]]:
+        # the session-context system message and tool results are internal; customers see the dialogue only
+        return [m for m in eng.messages(cid) if m["role"] in ("user", "assistant") and m.get("content")]
+
     @app.post("/v1/conversations")
     def new_conversation(body: NewConversation | None = None,
                          who: str | None = Depends(principal)) -> dict[str, Any]:
         cid = eng.create_conversation(who, cfg.agent_version, sample=uuid.uuid4().hex[:8])
-        out: dict[str, Any] = {"conversation_id": cid, "messages": eng.messages(cid), "authenticated": who is not None}
+        out: dict[str, Any] = {"conversation_id": cid, "messages": visible(cid), "authenticated": who is not None}
         if who is None:
             out["guest_token"] = sign(f"guest:{cid}")  # returned once; required for every later guest request
         return out
@@ -172,8 +176,7 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
     def get_conversation(cid: str, who: str | None = Depends(principal),
                          x_guest_token: str | None = Header(default=None)) -> dict[str, Any]:
         conv = own(cid, who, x_guest_token)
-        visible = [m for m in eng.messages(cid) if m["role"] in ("user", "assistant") and m.get("content")]
-        return {"conversation_id": cid, "state": conv["state"], "messages": visible}
+        return {"conversation_id": cid, "state": conv["state"], "messages": visible(cid)}
 
     @app.post("/v1/conversations/{cid}/messages")
     def post_message(cid: str, body: UserText, who: str | None = Depends(principal),

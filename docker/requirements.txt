@@ -1,0 +1,7 @@
+# Service runtime only (the evaluation harness and tau2 are not in the image). Pinned to the versions tested here.
+fastapi==0.162.4
+starlette==1.10.0
+uvicorn==0.54.0
+pydantic==2.14.3
+pydantic-core==2.50.4
+httpx==0.28.1

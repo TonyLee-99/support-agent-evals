@@ -325,3 +325,10 @@ def test_payload_tamper_detected(tools, store):
 def test_readyz_reports_dependencies(client):
     r = client.get("/readyz")
     assert r.status_code == 200 and r.json()["ready"] and r.json()["agent_version"] == "v3"
+
+
+def test_new_conversation_hides_internal_messages(client, hdr):
+    for headers in ({}, hdr()):
+        msgs = client.post("/v1/conversations", json={}, headers=headers).json()["messages"]
+        assert all(m["role"] in ("user", "assistant") for m in msgs)
+        assert not any("Session context" in (m.get("content") or "") for m in msgs)
