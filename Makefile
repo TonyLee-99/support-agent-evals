@@ -8,7 +8,7 @@ VERSION ?= v3
 # Round 4 (docs/PREREG_round4.md): claude -p only, at most 2 simulations at a time.
 R4 = SE_MAX_CLAUDE_PROCS=2 uv run python -m support_evals.bench.run --backend claude_cli --workers 1
 
-.PHONY: trace-demo round4-e1 round4-e3 integrity init check lint types test widget gate verify tau2 dev ablations scenarios flywheel regress dashboard screenshots reproduce
+.PHONY: trace-demo round4-e1 round4-e3 integrity init check lint types test widget gate tau2 dev ablations scenarios flywheel regress dashboard screenshots reproduce
 
 init:
 	./scripts/fetch_tau2.sh
@@ -37,9 +37,6 @@ integrity:
 
 # Offline: replay backend only, zero live LLM calls.
 check: lint types test widget gate integrity
-
-verify:
-	uv run python scripts/verify_features.py
 
 # ---- live paths (LLM calls; outputs land in results/) ----
 tau2:
