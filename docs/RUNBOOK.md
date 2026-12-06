@@ -54,8 +54,9 @@ the agent tells the customer changes are paused and offers a human. Every flip i
 `GET /v1/conversations/{id}/trace?format=otlp` renders the conversation's stored spans as OTLP/JSON with the
 OpenTelemetry GenAI semantic conventions (there is no live exporter and no `traceparent` propagation; ship the
 JSON with the Collector's `otlpjsonfile` receiver) (`invoke_agent` per turn, `chat <model>` with token usage, `execute_tool <tool>`, errors as
-span status). `make trace-demo` writes an example to `results/traces/demo_otlp.jsonl`. Tool arguments in spans
-are redacted (emails, card numbers and similar are hashed) before they are stored.
+span status). `make trace-demo` writes an example to `results/traces/demo_otlp.jsonl`. Selected top-level tool
+arguments (emails, names, zip codes and similar) are hashed before they are stored; free text such as a handoff
+summary, and nested or unexpected fields, are stored as written.
 
 ## Recovery
 - Crash mid-confirmation: the confirm transaction is atomic; the client retries with the same Idempotency-Key and

@@ -58,7 +58,7 @@ if (t && D.power && D.round3) {
     <tr><td>round 2, 40 test tasks x 3</td><td>same</td><td class="n">${sgn(c.diff)} [${sgn(c.ci95[0])}, ${sgn(c.ci95[1])}]</td><td>no lift; MDE ${(100 * pw.round2_test_40x3.mde_80).toFixed(1)} pts at 80% power</td></tr>
     <tr><td>round 3, $0 dev gate</td><td>revised policy agent (dev, CLI)</td><td class="n">${sgn(g["paired_pass^1"].diff)} [${sgn(g["paired_pass^1"].ci95[0])}, ${sgn(g["paired_pass^1"].ci95[1])}]</td><td>${g.verdict}: no API test run</td></tr>
     <tr><td>round 4, E1 (headline)</td><td>Sonnet vs Haiku: can the harness see a stronger model?</td><td class="n">${r4s[0]}</td><td>MDE ${(100 * pw.E1_design.mde_80).toFixed(0)} pts</td></tr>
-    <tr><td>round 4, E3 (predicted null)</td><td>code write guard on 34 never-run tasks x 2: does it cost successes?</td><td class="n">${r4s[1]}</td><td>MDE ${(100 * pw.E3_amended.mde_80).toFixed(0)} pts</td></tr>
+    <tr><td>round 4, E3 (no-harm test)</td><td>code write guard on 34 never-run tasks x 4: does it cost successes?</td><td class="n">${r4s[1]}</td><td>margin 15 pts; harmless guard passes ${(100 * pw.E3_noninferiority.k4.margin_15["true_+0"]).toFixed(0)}%</td></tr>
     </table><div class="note">Simulated customers (tau2's LLM user simulator). Every number is read from results/*.json at build time.</div>`);
 }
 if (t) {

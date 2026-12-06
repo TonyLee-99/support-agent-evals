@@ -29,7 +29,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from support_evals.bench.metrics import load_sims, successes_by_task  # noqa: E402
+from support_evals.bench.metrics import SUCCESS, load_sims, reward, successes_by_task  # noqa: E402
 
 R = ROOT / "results"
 N_SIM = 4000
@@ -80,9 +80,18 @@ def mde(p: np.ndarray, n_tasks: int, k_a: int, k_b: int, seed: int, target: floa
     return None
 
 
-def aa(bt: dict[str, list[int]], t1: int, t2: int, rng: np.random.Generator, subset: int | None = None,
+def by_task_trial(run: str) -> dict[str, dict[int, int]]:
+    """task_id -> {se_trial: success}. A/A pairs must match trials by id: a task whose trial 0 never completed
+    would otherwise have trials 1 and 2 read as positions 0 and 1."""
+    out: dict[str, dict[int, int]] = {}
+    for s in load_sims(R / "tau2" / run):
+        out.setdefault(s["task_id"], {})[int(s["se_trial"])] = 1 if reward(s) >= SUCCESS else 0
+    return out
+
+
+def aa(bt: dict[str, dict[int, int]], t1: int, t2: int, rng: np.random.Generator, subset: int | None = None,
        n_draw: int = 20000) -> dict[str, float]:
-    tasks = [t for t, v in bt.items() if len(v) > max(t1, t2)]
+    tasks = sorted((t for t, v in bt.items() if t1 in v and t2 in v), key=lambda t: int(t) if t.isdigit() else t)
     x = np.array([bt[t][t1] for t in tasks], float)
     y = np.array([bt[t][t2] for t in tasks], float)
     out = {"n_tasks": len(tasks), "trial_a": t1, "trial_b": t2, "diff_full": round(float((y - x).mean()), 4)}
@@ -106,6 +115,20 @@ def null_share(p: np.ndarray, n_tasks: int, k: int, rng: np.random.Generator, n_
             "share_abs_diff_ge_15pts": round(float((np.abs(d) >= threshold - 1e-9).mean()), 4)}
 
 
+def noninferiority(p: np.ndarray, n_tasks: int, k: int, margin: float, true_diff: float, rng: np.random.Generator,
+                   n_sim: int = N_SIM) -> float:
+    """Share of experiments whose 95% lower bound on (guarded - baseline) is above -margin, when the guard's true
+    effect is `true_diff` (0 = harmless, negative = it costs successes)."""
+    q = np.clip(p + true_diff, 0.0, 1.0)
+    hits = 0
+    for _ in range(n_sim):
+        idx = rng.integers(0, len(p), n_tasks)
+        diff = rng.binomial(k, q[idx]) / k - rng.binomial(k, p[idx]) / k
+        se = diff.std(ddof=1) / np.sqrt(n_tasks)
+        hits += diff.mean() - 1.96 * se > -margin
+    return hits / n_sim
+
+
 def sign_test_two_sided(better: int, worse: int) -> float:
     n = better + worse
     k = min(better, worse)
@@ -122,9 +145,10 @@ def main() -> None:
     base = by_task("llm_agent_test40_api")
     dp = by_task("llm_agent_devplus_k2")
     aa_rows = []
-    for name, bt, pairs in (("policy_agent_test40_api", pol, [(0, 1), (0, 2), (1, 2)]),
-                            ("llm_agent_test40_api", base, [(0, 1), (0, 2), (1, 2)]),
-                            ("llm_agent_devplus_k2", dp, [(0, 1)])):
+    for name, pairs in (("policy_agent_test40_api", [(0, 1), (0, 2), (1, 2)]),
+                        ("llm_agent_test40_api", [(0, 1), (0, 2), (1, 2)]),
+                        ("llm_agent_devplus_k2", [(0, 1)])):
+        bt = by_task_trial(name)
         for t1, t2 in pairs:
             aa_rows.append({"run": name, **aa(bt, t1, t2, rng, subset=10)})
     out["aa"] = aa_rows
@@ -186,6 +210,13 @@ def main() -> None:
                          "mde_80": mde(p_dp, 34, 2, 2, SEED),
                          "alt_34x1_mde_80": mde(p_dp, 34, 1, 1, SEED),
                          "alt_34x4_mde_80": mde(p_dp, 34, 4, 4, SEED)}
+    # amendment 2: E3's question is "does the guard cost successes?", so its decision is non-inferiority
+    out["E3_noninferiority"] = {
+        "design": "34 never-run tasks x k per arm; pass if the 95% lower bound of (guarded - baseline) pass^1 is "
+                  "above -margin; p_pass = share of simulated experiments that pass, by true effect",
+        **{f"k{k}": {f"margin_{int(m * 100)}": {f"true_{int(round(t * 100)):+d}": round(noninferiority(
+            p_dp, 34, k, m, t, np.random.default_rng(SEED + 3)), 3) for t in (0.0, -0.05, -0.10, -0.15, -0.20)}
+            for m in (0.10, 0.15)} for k in (2, 4)}}
     (R / "power.json").write_text(json.dumps(out, indent=1))
     print(json.dumps({k: v for k, v in out.items() if k != "method"}, indent=1))
 

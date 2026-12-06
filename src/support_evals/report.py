@@ -431,6 +431,9 @@ def _arm(runs: list[tuple[str, list[int] | None]]) -> tuple[dict[str, list[int]]
     return dict(bt), info
 
 
+E3_MARGIN = 0.15  # PREREG_round4 amendment 2
+
+
 def _compare(a_parts, b_parts, ks: list[int], tasks: list[str] | None = None) -> dict[str, Any]:
     a, b = _arm(a_parts), _arm(b_parts)
     if a is None or b is None:
@@ -479,19 +482,23 @@ def round4() -> None:
                              "flagged": bool(abs(m_new - m_old) >= 0.15)}
     out["E1_positive_control"] = {"question": "Sonnet vs Haiku as tau2's default agent, same CLI interface, devplus",
                                   **e1}
-    # amendment 1 (docs/PREREG_round4.md): the 34 never-run train tasks x 2 trials; the 40 test tasks are not used
-    e3a, e3b = [("e3_llm_agent_fresh34_k2", None)], [("e3_guarded_fresh34_k2", None)]
-    e3 = _compare(e3a, e3b, [1, 2])
+    # amendments 1-2 (docs/PREREG_round4.md): the 34 never-run train tasks x 4 trials; the 40 test tasks are not
+    # used; the primary decision is non-inferiority at a 15-pt margin, superiority is secondary
+    e3a, e3b = [("e3_llm_agent_fresh34_k4", None)], [("e3_guarded_fresh34_k4", None)]
+    e3 = _compare(e3a, e3b, [1, 2, 4])
     if e3["status"] == "done":
         p = e3["primary_pass^1"]
-        e3["verdict"] = "supported" if p["ci95"][0] > 0 else "harm" if p["ci95"][1] < 0 else "no detectable effect"
+        e3["noninferiority_margin"] = E3_MARGIN
+        e3["verdict"] = ("no harm larger than 15 pts" if p["ci95"][0] > -E3_MARGIN else
+                         "harm" if p["ci95"][1] < 0 else "inconclusive")
+        e3["secondary_superiority"] = "supported" if p["ci95"][0] > 0 else "not supported"
         stratum = [t for t in json.loads((R / "splits" / "heldout74.json").read_text())["fresh_train"]
                    if any(a["name"] in ONE_SHOT for a in tasks[t]["evaluation_criteria"]["actions"])]
         e3["stratum_one_shot"] = {"n_tasks": len(stratum), **_compare(e3a, e3b, [1], tasks=stratum)}
-        guards = [len(x.get("se_guard_log", [])) for x in load_sims(R / "tau2" / "e3_guarded_fresh34_k2")]
+        guards = [len(x.get("se_guard_log", [])) for x in load_sims(R / "tau2" / "e3_guarded_fresh34_k4")]
         e3["guard_interventions_per_sim"] = round(float(np.mean(guards)), 3)
     out["E3_write_guard"] = {"question": "tau2 default agent + code write guard vs without, 34 never-run train tasks "
-                                         "x 2 (amendment 1); predicted null, a no-harm check", **e3}
+                                         "x 4 (amendments 1-2); non-inferiority, margin 15 pts", **e3}
     (R / "round4_summary.json").write_text(json.dumps(out, indent=1))
     print(json.dumps({k: (v.get("status"), v.get("verdict")) for k, v in out.items() if isinstance(v, dict)}))
 

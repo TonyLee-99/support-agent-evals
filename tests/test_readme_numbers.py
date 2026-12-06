@@ -82,7 +82,9 @@ def test_pilot_power_and_aa_floor():
     assert f"+{p1(pw['round2_test_40x3']['mde_80'])} pts at 80% power" in README
     assert f"below ~{p1(pw['round2_test_40x3']['mde_80'])} pts" in README
     assert f"| MDE {half_up(100 * pw['E1_design']['mde_80'])} pts (" in README
-    assert f"| MDE {half_up(100 * pw['E3_amended']['mde_80'])} pts; a no-harm check" in README
+    ni = pw["E3_noninferiority"]["k4"]["margin_15"]
+    assert f"a harmless guard passes {half_up(100 * ni['true_+0'])}% of the time |" in README
+    assert "MDE 18 pts; a no-harm check" not in README  # amendment 2 replaced the superiority framing
 
 
 def test_round3_gate():

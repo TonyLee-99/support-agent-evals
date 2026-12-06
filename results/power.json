@@ -5,12 +5,12 @@
  "aa": [
   {
    "run": "policy_agent_test40_api",
-   "n_tasks": 40,
+   "n_tasks": 39,
    "trial_a": 0,
    "trial_b": 1,
-   "diff_full": 0.025,
-   "share_abs_diff_ge_15pts_n10": 0.1188,
-   "share_diff_ge_+15pts_n10": 0.0937
+   "diff_full": 0.0513,
+   "share_abs_diff_ge_15pts_n10": 0.1258,
+   "share_diff_ge_+15pts_n10": 0.1258
   },
   {
    "run": "policy_agent_test40_api",
@@ -18,17 +18,17 @@
    "trial_a": 0,
    "trial_b": 2,
    "diff_full": -0.0769,
-   "share_abs_diff_ge_15pts_n10": 0.2783,
-   "share_diff_ge_+15pts_n10": 0.018
+   "share_abs_diff_ge_15pts_n10": 0.2799,
+   "share_diff_ge_+15pts_n10": 0.0181
   },
   {
    "run": "policy_agent_test40_api",
-   "n_tasks": 39,
+   "n_tasks": 40,
    "trial_a": 1,
    "trial_b": 2,
-   "diff_full": -0.1282,
-   "share_abs_diff_ge_15pts_n10": 0.4435,
-   "share_diff_ge_+15pts_n10": 0.01
+   "diff_full": -0.15,
+   "share_abs_diff_ge_15pts_n10": 0.5059,
+   "share_diff_ge_+15pts_n10": 0.0072
   },
   {
    "run": "llm_agent_test40_api",
@@ -36,8 +36,8 @@
    "trial_a": 0,
    "trial_b": 1,
    "diff_full": 0.075,
-   "share_abs_diff_ge_15pts_n10": 0.2722,
-   "share_diff_ge_+15pts_n10": 0.2549
+   "share_abs_diff_ge_15pts_n10": 0.2676,
+   "share_diff_ge_+15pts_n10": 0.2528
   },
   {
    "run": "llm_agent_test40_api",
@@ -45,8 +45,8 @@
    "trial_a": 0,
    "trial_b": 2,
    "diff_full": 0.0769,
-   "share_abs_diff_ge_15pts_n10": 0.2189,
-   "share_diff_ge_+15pts_n10": 0.2189
+   "share_abs_diff_ge_15pts_n10": 0.2199,
+   "share_diff_ge_+15pts_n10": 0.2199
   },
   {
    "run": "llm_agent_test40_api",
@@ -54,8 +54,8 @@
    "trial_a": 1,
    "trial_b": 2,
    "diff_full": 0.0,
-   "share_abs_diff_ge_15pts_n10": 0.2208,
-   "share_diff_ge_+15pts_n10": 0.1118
+   "share_abs_diff_ge_15pts_n10": 0.2253,
+   "share_diff_ge_+15pts_n10": 0.1128
   },
   {
    "run": "llm_agent_devplus_k2",
@@ -63,14 +63,14 @@
    "trial_a": 0,
    "trial_b": 1,
    "diff_full": 0.1,
-   "share_abs_diff_ge_15pts_n10": 0.4124,
-   "share_diff_ge_+15pts_n10": 0.3667
+   "share_abs_diff_ge_15pts_n10": 0.4101,
+   "share_diff_ge_+15pts_n10": 0.3673
   }
  ],
  "aa_summary": {
-  "max_abs_diff_full": 0.1282,
-  "mean_share_abs_diff_ge_15pts_n10": 0.2807,
-  "mean_abs_diff_full": 0.0689
+  "max_abs_diff_full": 0.15,
+  "mean_share_abs_diff_ge_15pts_n10": 0.2906,
+  "mean_abs_diff_full": 0.0757
  },
  "pilot_test10": {
   "diff": 0.15,
@@ -150,5 +150,40 @@
   "mde_80": 0.18,
   "alt_34x1_mde_80": 0.22,
   "alt_34x4_mde_80": 0.135
+ },
+ "E3_noninferiority": {
+  "design": "34 never-run tasks x k per arm; pass if the 95% lower bound of (guarded - baseline) pass^1 is above -margin; p_pass = share of simulated experiments that pass, by true effect",
+  "k2": {
+   "margin_10": {
+    "true_+0": 0.298,
+    "true_-5": 0.11,
+    "true_-10": 0.032,
+    "true_-15": 0.006,
+    "true_-20": 0.0
+   },
+   "margin_15": {
+    "true_+0": 0.568,
+    "true_-5": 0.298,
+    "true_-10": 0.117,
+    "true_-15": 0.03,
+    "true_-20": 0.005
+   }
+  },
+  "k4": {
+   "margin_10": {
+    "true_+0": 0.514,
+    "true_-5": 0.177,
+    "true_-10": 0.029,
+    "true_-15": 0.002,
+    "true_-20": 0.0
+   },
+   "margin_15": {
+    "true_+0": 0.84,
+    "true_-5": 0.497,
+    "true_-10": 0.162,
+    "true_-15": 0.026,
+    "true_-20": 0.002
+   }
+  }
  }
 }

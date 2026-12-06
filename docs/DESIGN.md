@@ -48,7 +48,8 @@ The support agent is the vehicle. The product is the evaluation and monitoring l
   system prompt and asks for a JSON object `{"action": "message"|"tool_call", "message", "tool_call": {"name", "arguments"}}`
   enforced by `--json-schema` (see section 9). The adapter validates the object and maps it to an OpenAI
   `tool_calls` entry (ids are deterministic: `call_<sha8>`). The user simulator gets the same adapter with no tools. The adapter is identical for
-  baseline and our agent, so it cannot favour one of them.
+  baseline and our agent. That keeps the configuration equal; it does not prove equal distortion, since the same
+  adapter can interact differently with different prompts (the round-3 interface fix is one such interaction).
 - **Trials and the cache.** The cache key includes a `sample` index = trial number, passed through
   `llm_args={"metadata": {"trial": t}}`. Without it, trial 2 would replay trial 1 byte-for-byte and pass^k would be
   meaningless. Same (task, trial) under two agent versions shares the user simulator's first reply (common random
@@ -142,7 +143,9 @@ flag, on dev, k=1 (budget permitting k=2).
 `SE_LLM_BACKEND=replay` makes every LLM call a cache lookup; a miss raises. `make check` = ruff + mypy (service +
 llm) + pytest + widget type-check, all offline. tau2 simulations are not re-run in CI; CI recomputes metrics from the
 committed `results/tau2/*/sims.jsonl.gz` and checks them against the summary files (`make integrity`, part of
-`make check`: `scripts/check_results.py` for every published summary, `scripts/check_tau2_pristine.py`).
+`make check`: `scripts/check_results.py`, `scripts/check_tau2_pristine.py`). The tau2 summaries are recomputed
+from the simulations; for ablations, scenarios, taxonomy and judge the check is mostly structural (row counts,
+consistency, required fields), not a recomputation.
 
 ## 9. Changes after design review (2026-11-11)
 

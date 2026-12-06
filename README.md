@@ -19,7 +19,7 @@ order, nothing changes without the customer's click), each rule backed by a test
 | Same, full test split (round 2) | 40 test tasks x 3 | -2.1 pts, CI [-8.3, +4.2] | **no lift**; this design detects +11.5 pts at 80% power |
 | Revised policy agent, before a native-tool test run (round 3, $0 dev gate) | 40 dev tasks x 2, CLI | +1.3 pts, CI [-8.8, +11.3] | **NO-GO**, no test run |
 | Headline next: can the harness see a stronger model (Sonnet vs Haiku)? (round 4, E1) | 40 dev tasks, k=3 vs k=2 | preregistered, not run yet | MDE 15 pts ([PREREG](docs/PREREG_round4.md)) |
-| Does a code-level write guard cost successes? (round 4, E3; predicted null) | 34 never-run tasks x 2 | preregistered, not run yet | MDE 18 pts; a no-harm check, not a lift test |
+| Does a code-level write guard cost successes? (round 4, E3) | 34 never-run tasks x 4 | preregistered, not run yet | no-harm test: passes if the CI excludes a loss of 15 pts; a harmless guard passes 84% of the time |
 
 Terms: pass^1 = share of tasks solved, averaged over trials; paired diff = per-task difference between the two
 agents; MDE = the smallest true lift the design detects 4 times in 5; dev / devplus = 30 / 40 benchmark training
@@ -38,6 +38,7 @@ simulator and grader are all `claude-haiku-5-5`, so scores are not leaderboard-c
 | price changes between card and click | per-item price difference re-checked at confirm | `test_exchange_price_change_after_card_conflicts` |
 | card confirmed from another conversation, or after escalation | card bound to its conversation; escalation cancels the rest | `test_confirm_in_other_conversation_rejected`, `test_escalation_cancels_other_cards` |
 | double submit / two tabs | one turn per conversation, 409 for the loser | `test_concurrent_messages_one_turn_wins` |
+| card says "exchange 1 item" but not which size | the card lists each item and the replacement variant, rendered from the sealed payload that confirm executes | `test_card_shows_exact_replacement_variant` |
 | confirm clicked while the bot is still replying | the confirm takes the same turn lock: 409 before anything executes | `test_confirm_during_reply_is_409_before_any_refund` |
 | a turn outlives its lock | owner token: only the holder releases; a turn that lost its lock stops | `test_stale_lock_takeover_keeps_one_owner` |
 | malformed tool arguments, tool crash | schema validation; every call gets a result | `test_tool_args_never_500`, `test_unexpected_tool_exception_is_contained` |
@@ -106,8 +107,8 @@ malformed agent tool calls (INC-9), and scoring them as failures gives -1.7 pts,
 
 **How the +15 got retracted.** The preregistered 10-task x 2 pilot gave +15 pts, CI [0, +30]: 3 tasks better,
 0 worse, exact sign test p = 0.25. Those 20 simulations per agent are inside the 40-task run unchanged; the other
-30 tasks favour the baseline. The same agent compared with itself across trials (A/A) moves by up to 12.8 pts on
-40 tasks (6.9 pts on average). Simulating the pilot's own design with no real difference (10 of the 40 tasks,
+30 tasks favour the baseline. The same agent compared with itself across trials (A/A) moves by up to 15.0 pts on
+40 tasks (7.6 pts on average), as much as the pilot's whole lift. Simulating the pilot's own design with no real difference (10 of the 40 tasks,
 2 trials per arm) gives +15 pts or more in 10.6% of experiments, and |diff| >= 15 in 21.6%
 (`results/power.json`). The pilot was within noise.
 Since then every comparison is sized first (MDE at 80% power) and the decision rule is written down before it runs.
@@ -159,16 +160,16 @@ Anthropic API (Haiku 5.5), all rounds: 5,665 calls, $2.59 list price including d
 per-call log (`results/ledger_summary.json`). Subscription CLI: 3,318 live calls in tau2 runs, not billed.
 
 ## Simulated vs real
-- **Real:** tau2-bench tasks, policy, tools and evaluator; every LLM call and score in `results/`; the service and
-  its tests; the ChatGPT-written scenarios; API spend in the call log.
+- **Real:** tau2-bench tasks, policy, tools and evaluator; every score in `results/` (recomputed from the committed simulations), API spend per call in the call log; the service and
+  its tests; the ChatGPT-written scenarios.
 - **Simulated:** customers (LLM user simulators), store data (tau2's synthetic retail DB), the discovery interview
   ([docs/DISCOVERY.md](docs/DISCOVERY.md), labelled Simulated), the demo login, and the model replies in the
   widget screenshot and `make trace-demo` (scripted so they are reproducible; tools, store and spans are real).
 
 ## Limitations
 - No measured lift on tau2 for the guards; at n=40 the harness cannot resolve differences below ~11.5 pts
-  (round 2), ~15 pts (E1) or ~18 pts (E3).
-- Round 4 (positive control and write guard) is preregistered but not run. The write guard's consent rule was informed by an automated reanalysis of round-2 test transcripts, so E3 uses only never-run tasks (amendment 1).
+  (round 2) or ~15 pts (E1); E3 can only rule out a loss larger than 15 pts.
+- Round 4 (positive control and write guard) is preregistered but not run. The write guard's consent rule was informed by an automated reanalysis of round-2 test transcripts, so E3 uses only never-run tasks (amendment 1), and it is a non-inferiority test at a 15-pt margin (amendment 2).
 - Scenario, judge and regression numbers rest on 11-40 items each; read the CIs.
 - Same model family everywhere; no human labels; tool calling emulated over JSON.
 - The service is single-instance SQLite and its rate limits and spend caps are per process; the Postgres least-privilege plan is in [docs/ROLLOUT.md](docs/ROLLOUT.md).

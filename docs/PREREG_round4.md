@@ -96,3 +96,29 @@ random 10-task subsets") compares single trials. For the pilot's own design (10 
 one-sided +15 claim) the share of no-difference experiments showing +15 or more is 10.6% (21.6% for |diff| >= 15;
 `results/power.json` `pilot_design_null`). The conclusion is unchanged: the pilot's +15 was within what noise
 produces about one time in ten.
+
+## Amendment 2 (2026-12-06, after a second review, before any E3 simulation; E1 unchanged)
+**Why.** E3's question is "does the guard cost successes?". Amendment 1 kept a superiority test (CI lower bound
+> 0), and a null superiority result does not show that a guard is harmless. Sized as a no-harm test, 34 x 2 is not
+able to answer it: with a 15-pt margin a truly harmless guard would pass only 56.8% of the time, with a 10-pt
+margin 29.8% (`results/power.json` `E3_noninferiority.k2`).
+
+**E3 as amended again.**
+- Tasks: unchanged (`fresh34`). Trials: **4 per arm** (272 simulations). Run ids `e3_llm_agent_fresh34_k4`,
+  `e3_guarded_fresh34_k4` (`make round4-e3`). Wall time: 272 x 98.5 s / 2 in parallel = about 3.7 h.
+- **Primary decision: non-inferiority, margin 15 pts.** Statistic: paired pass^1 (guarded - baseline), task-level
+  bootstrap 95% CI, agent errors scored as failures. "No harm larger than 15 pts" iff the CI lower bound is above
+  -15 pts; "harm" iff the CI upper bound is below 0; otherwise "inconclusive".
+- Operating characteristics (`E3_noninferiority.k4.margin_15`, devplus rates as proxy): a harmless guard passes
+  84.0% of the time; one that truly costs 5 pts passes 49.7%, 10 pts 16.2%, 15 pts 2.6%.
+- Why 15 and not 10: at 10 pts, 34 x 4 passes a harmless guard only 51.4% of the time; reaching 80% would need
+  about 34 x 8 (544 simulations, about 7.5 h), which is not budgeted. A 15-pt margin is wide; the result will be
+  reported as exactly that, not as "the guard is harmless".
+- Secondary: superiority (CI lower bound > 0), pass^2 and pass^4, the one-shot stratum, guard interventions.
+- Decision: `write_guard` may be turned on by default in the tau2 agent only if the primary passes *and* a targeted
+  benefit is shown elsewhere (its deterministic tests catch the writes it is built for). Otherwise it stays an
+  opt-in flag.
+
+**Correction to the A/A figure.** The A/A noise floor quoted earlier (max 12.8 pts, mean 6.9) paired trials by list
+position; a task whose trial 0 never completed had its trials 1 and 2 compared as 0 and 1. Paired by trial id, the
+maximum is 15.0 pts and the mean 7.6 (`results/power.json` `aa_summary`). The pilot conclusion is unchanged.

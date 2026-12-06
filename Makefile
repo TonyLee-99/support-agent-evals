@@ -89,6 +89,6 @@ round4-e1:
 
 round4-e3:
 	uv run python scripts/check_freeze.py
-	$(R4) --agent llm_agent --split fresh34 --trials 2 --run-id e3_llm_agent_fresh34_k2 & \
-	$(R4) --agent guarded_llm_agent --split fresh34 --trials 2 --run-id e3_guarded_fresh34_k2; wait
+	$(R4) --agent llm_agent --split fresh34 --trials 4 --run-id e3_llm_agent_fresh34_k4 & \
+	$(R4) --agent guarded_llm_agent --split fresh34 --trials 4 --run-id e3_guarded_fresh34_k4; wait
 	uv run python -m support_evals.report round4
