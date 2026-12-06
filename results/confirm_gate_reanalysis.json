@@ -1,0 +1,318 @@
+{
+ "run": "policy_agent_test40_api",
+ "fires": 34,
+ "categories": {
+  "yes_already_used_by_an_earlier_write (r2: one yes = one write)": 18,
+  "yes_rejected_by_r2_negation_regex": 16
+ },
+ "fires_where_fixed_rule_reads_a_yes": 33,
+ "sims_with_a_fire": 22,
+ "rows": [
+  {
+   "task_id": "42",
+   "trial": 0,
+   "tool": "modify_pending_order_address",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, please confirm the change for W9583042. Thanks."
+  },
+  {
+   "task_id": "42",
+   "trial": 0,
+   "tool": "modify_user_address",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, please change my default address to 445 Maple Drive, Suite 394, Fort Worth, TX 76165, USA. And yes, go ahead with the puzzle change to the 500 piece beginner one. The puzzle is the only item I wa"
+  },
+  {
+   "task_id": "42",
+   "trial": 0,
+   "tool": "modify_user_address",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, I confirm change 1. Please update my default address to 445 Maple Drive, Suite 394, Fort Worth, TX 76165, USA.\n\nYes, I confirm change 2. Please swap the puzzle to the 500 piece beginner one and r"
+  },
+  {
+   "task_id": "42",
+   "trial": 0,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes. Please update my default address from 443 to 445 Maple Drive, Suite 394, Fort Worth, TX 76165, USA. Thank you."
+  },
+  {
+   "task_id": "42",
+   "trial": 0,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, the puzzle is the only item I want to change. Please go ahead and swap it to the 500 piece beginner one and refund the $7.98 difference to my PayPal. Thank you."
+  },
+  {
+   "task_id": "45",
+   "trial": 0,
+   "tool": "exchange_delivered_order_items",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Okay, that's fine, no worries about the gift card. The PayPal refund works for me. Yess, yes, please go ahead and proceed with the exchange."
+  },
+  {
+   "task_id": "55",
+   "trial": 0,
+   "tool": "cancel_pending_order",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, that all looks right to me. Those are all the items I want to cancel or return, I think. Let me just double check, because I really don't want to miss anything. Okay, yes, I'd like you to go ahea"
+  },
+  {
+   "task_id": "55",
+   "trial": 0,
+   "tool": "return_delivered_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, I'm sure. Please go ahead and submit both returns exactly as you listed them. Sorry, I know I keep saying the same thing. Honestly, I just want to be certain nothing gets missed, because I'm bare"
+  },
+  {
+   "task_id": "71",
+   "trial": 0,
+   "tool": "modify_pending_order_address",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, that's right, please go ahead and change the shipping address to my default address on file. That's the one I want.\n\nFor the items, I'd like to change two things on this order:\n- Desk Lamp: switc"
+  },
+  {
+   "task_id": "74",
+   "trial": 0,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, please go ahead and cancel order #W3189752. And yes, I'd like to go ahead with the laptop change on #W5166363 too, the i9, 256GB SSD, silver one. Thank you, I really appreciate your patience with"
+  },
+  {
+   "task_id": "97",
+   "trial": 0,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Okay, that makes sense. Yes, the E-Reader stays as is, and those two changes are all I want on the order. Let's go with the address change first, then the speaker. I'm fine with the green speaker even"
+  },
+  {
+   "task_id": "97",
+   "trial": 0,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, go ahead and make the speaker change. Thanks for confirming everything step by step."
+  },
+  {
+   "task_id": "97",
+   "trial": 0,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, please go ahead and make the speaker change. I understand it's the only item change allowed on that order and the order can't be modified after that. Thanks for walking me through it."
+  },
+  {
+   "task_id": "111",
+   "trial": 0,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yeah, that's right, the laptop is the only item I want to change in #W3730488, and the Espresso Machine can stay as it is. Okay, so yes, please go ahead with all three: the laptop changes, the shippin"
+  },
+  {
+   "task_id": "101",
+   "trial": 0,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, go ahead with the watch swap. Yes to the address change too. Okay, that's the watch done. Now I've got another order, the one with an air purifier and a speaker. I want to change the purifier to "
+  },
+  {
+   "task_id": "102",
+   "trial": 0,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, go ahead and make the watch change. Silicone to metal, white, refund to the Mastercard ending in 1065.\n\nOkay, now the air purifier. I want to exchange it for a large one. It needs to have night m"
+  },
+  {
+   "task_id": "42",
+   "trial": 1,
+   "tool": "modify_pending_order_address",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, please go ahead and update both of them. Thank you!"
+  },
+  {
+   "task_id": "42",
+   "trial": 1,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, that's the only item I want to change on that order. The 500 piece beginner puzzle sounds good for my kid. Please go ahead. Thank you!"
+  },
+  {
+   "task_id": "55",
+   "trial": 1,
+   "tool": "return_delivered_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, that's right, please go ahead and return all four items from order #W4597054 to gift card gift_card_3491931. Thank you, I really do appreciate you being so patient with me. Okay, and for the seco"
+  },
+  {
+   "task_id": "97",
+   "trial": 1,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, please go ahead with both. The speaker change to the green one, item 9440686670, with the $3.76 refund to my PayPal, and the shipping address change on order #W6750959 to the New York address fro"
+  },
+  {
+   "task_id": "97",
+   "trial": 1,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, go ahead with the speaker change. Item 9440686670 in green, with the $3.76 refund to my PayPal. The E-Reader stays the same, and the speaker is the only item I want changed. Thanks for doing both"
+  },
+  {
+   "task_id": "111",
+   "trial": 1,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Okay, yeah, that New York address, 555 Highland Drive, Suite 872, New York, NY 10116, is the one I want. That's the one from my earlier delivery, so I think it's right. Please use that for the laptop "
+  },
+  {
+   "task_id": "111",
+   "trial": 1,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Okay, thanks so much for doing the laptop change. Yes, please go ahead and proceed with the watch change. Black dial, leather strap, and the kettle and bookshelf stay the same. Once that's done, could"
+  },
+  {
+   "task_id": "102",
+   "trial": 1,
+   "tool": "modify_pending_order_address",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, that's right, go ahead and make that change."
+  },
+  {
+   "task_id": "101",
+   "trial": 1,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, go ahead with both changes. That's everything for that order, nothing else needs to change."
+  },
+  {
+   "task_id": "42",
+   "trial": 2,
+   "tool": "modify_pending_order_address",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, please go ahead and make all three changes. Thank you!"
+  },
+  {
+   "task_id": "42",
+   "trial": 2,
+   "tool": "modify_pending_order_address",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, I confirm. Please change the shipping address on order #W9583042 to 445 Maple Drive, Suite 394, Fort Worth, TX 76165, USA. Then do the same for #W4082615, yes, confirmed."
+  },
+  {
+   "task_id": "55",
+   "trial": 2,
+   "tool": "cancel_pending_order",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, please. Go ahead and cancel #W4836353 for \"no longer needed.\" And yes to the second one too, #W7342738, same reason. Honestly I'm so relieved you're able to help me with this. I just need these g"
+  },
+  {
+   "task_id": "74",
+   "trial": 2,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Okay, um, yes, that all looks right to me. Yes, please go ahead and cancel order #W3189752. And yes, please go ahead with the laptop change to the 17-inch i9, 256GB silver one. Sorry, is it okay that "
+  },
+  {
+   "task_id": "74",
+   "trial": 2,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, um, please go ahead with the laptop change. The details look right to me. Thank you so much for your help, I really appreciate it."
+  },
+  {
+   "task_id": "97",
+   "trial": 2,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yes, that's right. Please go ahead with both changes. The Bluetooth Speaker swap to the green one, and the shipping address update to the New York address. The E-Reader can stay as it is, and there's "
+  },
+  {
+   "task_id": "101",
+   "trial": 2,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Yeah, that's the right address. Go ahead, yes to both. The watch swap is the only item change I want on that order. Okay, once that's done, I've got one more order to change too."
+  },
+  {
+   "task_id": "100",
+   "trial": 2,
+   "tool": "return_delivered_order_items",
+   "attempt": 0,
+   "category": "yes_rejected_by_r2_negation_regex",
+   "fixed_rule_is_yes": false,
+   "customer": "Okay, so the luggage set and skateboard are the only two items in that order I want to change. Yes, the luggage set in red is what I want. For the skateboard, hmm, I'm not sure about the deck material"
+  },
+  {
+   "task_id": "111",
+   "trial": 2,
+   "tool": "modify_pending_order_items",
+   "attempt": 0,
+   "category": "yes_already_used_by_an_earlier_write (r2: one yes = one write)",
+   "fixed_rule_is_yes": true,
+   "customer": "Okay, yes, I confirm both item changes. The laptop to the i5, 256GB SSD, space grey one, and the watch to the black dial with the same leather strap. That's all I want changed, I promise.\n\nFor the add"
+  }
+ ]
+}

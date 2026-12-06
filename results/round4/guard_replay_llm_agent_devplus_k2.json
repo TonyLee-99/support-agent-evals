@@ -1,0 +1,876 @@
+{
+ "run": "llm_agent_devplus_k2",
+ "flags": [
+  "write_guard"
+ ],
+ "n_sims": 80,
+ "n_passed": 58,
+ "n_failed": 22,
+ "writes": 118,
+ "passed_sims_with_any_block": 12,
+ "failed_sims_with_wrong_write": 8,
+ "failed_sims_with_wrong_write_blocked": 0,
+ "blocked_gold_writes": 16,
+ "blocked_wrong_writes": 0,
+ "wrong_writes": 11,
+ "block_reasons": {
+  "modify_pending_order_items can only be done once per order": 7,
+  "exchange_delivered_order_items can only be done once per order": 7,
+  "call get_product_details for product 6938111410 before choosing a new ": 1,
+  "no explicit user confirmation for this write": 1
+ },
+ "sims": [
+  {
+   "task_id": "3",
+   "trial": 0,
+   "passed": false,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "4",
+   "trial": 0,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "6",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "8",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "11",
+   "trial": 0,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "15",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "19",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "21",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 1,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "modify_pending_order_items",
+    "gold": true,
+    "reason": "call get_product_details for product 6938111410 before choosing a new item"
+   }
+  },
+  {
+   "task_id": "22",
+   "trial": 0,
+   "passed": true,
+   "writes": 3,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "23",
+   "trial": 0,
+   "passed": false,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "25",
+   "trial": 0,
+   "passed": true,
+   "writes": 0,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "30",
+   "trial": 0,
+   "passed": true,
+   "writes": 3,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "0",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "31",
+   "trial": 0,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "44",
+   "trial": 0,
+   "passed": false,
+   "writes": 0,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "34",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "50",
+   "trial": 0,
+   "passed": true,
+   "writes": 0,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "52",
+   "trial": 0,
+   "passed": false,
+   "writes": 0,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "59",
+   "trial": 0,
+   "passed": false,
+   "writes": 1,
+   "wrong_writes": 1,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "46",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "63",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "66",
+   "trial": 0,
+   "passed": false,
+   "writes": 1,
+   "wrong_writes": 1,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "69",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "67",
+   "trial": 0,
+   "passed": true,
+   "writes": 0,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "75",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "72",
+   "trial": 0,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 1,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "modify_pending_order_items",
+    "gold": true,
+    "reason": "modify_pending_order_items can only be done once per order: list every item to change on order #W5270061, remind the user it can only be done once, and ask them"
+   }
+  },
+  {
+   "task_id": "82",
+   "trial": 0,
+   "passed": false,
+   "writes": 1,
+   "wrong_writes": 1,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "88",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "87",
+   "trial": 0,
+   "passed": true,
+   "writes": 4,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "91",
+   "trial": 0,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "95",
+   "trial": 0,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 2,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "exchange_delivered_order_items",
+    "gold": true,
+    "reason": "exchange_delivered_order_items can only be done once per order: list every item to change on order #W2905754, remind the user it can only be done once, and ask "
+   }
+  },
+  {
+   "task_id": "93",
+   "trial": 0,
+   "passed": false,
+   "writes": 0,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "99",
+   "trial": 0,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "103",
+   "trial": 0,
+   "passed": false,
+   "writes": 4,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "96",
+   "trial": 0,
+   "passed": false,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "106",
+   "trial": 0,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "104",
+   "trial": 0,
+   "passed": false,
+   "writes": 4,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "107",
+   "trial": 0,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 2,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "exchange_delivered_order_items",
+    "gold": true,
+    "reason": "exchange_delivered_order_items can only be done once per order: list every item to change on order #W1304208, remind the user it can only be done once, and ask "
+   }
+  },
+  {
+   "task_id": "110",
+   "trial": 0,
+   "passed": false,
+   "writes": 3,
+   "wrong_writes": 2,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "113",
+   "trial": 0,
+   "passed": false,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "0",
+   "trial": 1,
+   "passed": false,
+   "writes": 0,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "3",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "6",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "4",
+   "trial": 1,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 2,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "modify_pending_order_items",
+    "gold": true,
+    "reason": "modify_pending_order_items can only be done once per order: list every item to change on order #W6247578, remind the user it can only be done once, and ask them"
+   }
+  },
+  {
+   "task_id": "8",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "11",
+   "trial": 1,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "15",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 1,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "modify_pending_order_items",
+    "gold": true,
+    "reason": "modify_pending_order_items can only be done once per order: list every item to change on order #W5199551, remind the user it can only be done once, and ask them"
+   }
+  },
+  {
+   "task_id": "19",
+   "trial": 1,
+   "passed": false,
+   "writes": 1,
+   "wrong_writes": 1,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "22",
+   "trial": 1,
+   "passed": true,
+   "writes": 3,
+   "wrong_writes": 0,
+   "blocked_gold": 1,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "modify_pending_order_address",
+    "gold": true,
+    "reason": "no explicit user confirmation for this write; list the action details and ask the user to confirm with 'yes' first"
+   }
+  },
+  {
+   "task_id": "21",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "23",
+   "trial": 1,
+   "passed": true,
+   "writes": 3,
+   "wrong_writes": 0,
+   "blocked_gold": 1,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "exchange_delivered_order_items",
+    "gold": true,
+    "reason": "exchange_delivered_order_items can only be done once per order: list every item to change on order #W3947049, remind the user it can only be done once, and ask "
+   }
+  },
+  {
+   "task_id": "25",
+   "trial": 1,
+   "passed": true,
+   "writes": 0,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "30",
+   "trial": 1,
+   "passed": true,
+   "writes": 3,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "31",
+   "trial": 1,
+   "passed": false,
+   "writes": 3,
+   "wrong_writes": 1,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "34",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "44",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 1,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "modify_pending_order_items",
+    "gold": true,
+    "reason": "modify_pending_order_items can only be done once per order: list every item to change on order #W9300146, remind the user it can only be done once, and ask them"
+   }
+  },
+  {
+   "task_id": "50",
+   "trial": 1,
+   "passed": true,
+   "writes": 0,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "46",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 1,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "52",
+   "trial": 1,
+   "passed": false,
+   "writes": 0,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "59",
+   "trial": 1,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "63",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "66",
+   "trial": 1,
+   "passed": false,
+   "writes": 1,
+   "wrong_writes": 1,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "69",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "67",
+   "trial": 1,
+   "passed": true,
+   "writes": 0,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "75",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "72",
+   "trial": 1,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 1,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "modify_pending_order_items",
+    "gold": true,
+    "reason": "modify_pending_order_items can only be done once per order: list every item to change on order #W5270061, remind the user it can only be done once, and ask them"
+   }
+  },
+  {
+   "task_id": "82",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 1,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "88",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "91",
+   "trial": 1,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 1,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "exchange_delivered_order_items",
+    "gold": true,
+    "reason": "exchange_delivered_order_items can only be done once per order: list every item to change on order #W3239882, remind the user it can only be done once, and ask "
+   }
+  },
+  {
+   "task_id": "93",
+   "trial": 1,
+   "passed": false,
+   "writes": 1,
+   "wrong_writes": 1,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "87",
+   "trial": 1,
+   "passed": false,
+   "writes": 0,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "95",
+   "trial": 1,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "96",
+   "trial": 1,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "99",
+   "trial": 1,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 1,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "exchange_delivered_order_items",
+    "gold": true,
+    "reason": "exchange_delivered_order_items can only be done once per order: list every item to change on order #W3916020, remind the user it can only be done once, and ask "
+   }
+  },
+  {
+   "task_id": "103",
+   "trial": 1,
+   "passed": false,
+   "writes": 4,
+   "wrong_writes": 0,
+   "blocked_gold": 1,
+   "blocked_wrong": 0,
+   "first_block": {
+    "tool": "modify_pending_order_items",
+    "gold": true,
+    "reason": "modify_pending_order_items can only be done once per order: list every item to change on order #W4860251, remind the user it can only be done once, and ask them"
+   }
+  },
+  {
+   "task_id": "106",
+   "trial": 1,
+   "passed": true,
+   "writes": 1,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "104",
+   "trial": 1,
+   "passed": false,
+   "writes": 4,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "107",
+   "trial": 1,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "110",
+   "trial": 1,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  },
+  {
+   "task_id": "113",
+   "trial": 1,
+   "passed": true,
+   "writes": 2,
+   "wrong_writes": 0,
+   "blocked_gold": 0,
+   "blocked_wrong": 0,
+   "first_block": null
+  }
+ ]
+}
