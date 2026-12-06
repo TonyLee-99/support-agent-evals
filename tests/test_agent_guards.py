@@ -60,14 +60,35 @@ def test_identity_gate_blocks_other_users_order(agent):
     assert "different user" in agent.check(call(*RETURN, "x"), h, None)
 
 
+def ask(text):
+    return AssistantMessage(role="assistant", content=text)
+
+
 def test_confirm_gate_requires_fresh_yes(agent):
-    h = authed([UserMessage(role="user", content="return it please")])
+    listed = ask("I will return item i1 from order #W1 and refund card_1. Shall I proceed?")
+    h = authed([listed, UserMessage(role="user", content="return it please")])
     assert "confirmation" in agent.check(call(*RETURN, "x"), h, None)
-    h_yes = authed([UserMessage(role="user", content="Yes, go ahead.")])
+    h_yes = authed([listed, UserMessage(role="user", content="Yes, go ahead.")])
     assert agent.check(call(*RETURN, "x"), h_yes, None) is None
-    # the same yes cannot authorise a second write
+    # the same yes cannot run the same action twice
     h_used = h_yes + [call(*RETURN, "w1"), result("w1", ORDER)]
-    assert "confirmation" in agent.check(call(*RETURN, "y"), h_used, None)
+    assert "already ran" in agent.check(call(*RETURN, "y"), h_used, None)
+
+
+def test_confirm_gate_binds_consent_to_the_listed_order(agent):
+    other = ask("I will cancel order #W9 for you. Shall I proceed?")
+    h = authed([other, UserMessage(role="user", content="yes")])
+    assert "did not list this action" in agent.check(call(*RETURN, "x"), h, None)
+
+
+def test_one_yes_covers_every_action_listed_together(agent):
+    both = ask("1) Return item i1 from order #W1 to card_1. 2) Update your default address. Confirm both?")
+    h = authed([both, UserMessage(role="user", content="Yes to both, please.")])
+    assert agent.check(call(*RETURN, "x"), h, None) is None
+    after = h + [call(*RETURN, "w1"), result("w1", ORDER)]
+    addr = call("modify_user_address", {"user_id": "u1", "address1": "1 Main", "address2": "", "city": "c",
+                                         "state": "s", "country": "US", "zip": "1"}, "y")
+    assert agent.check(addr, after, None) is None
 
 
 def test_arg_check_catches_wrong_ids_and_status(agent):
@@ -92,10 +113,83 @@ def test_flags_off_means_no_guard():
     assert "<checklist>" not in a.system_prompt
 
 
-@pytest.mark.parametrize("text,ok", [("yes", True), ("Yes please proceed", True), ("No, wait", False),
-                                     ("I'm not sure", False), ("what are the options?", False)])
+@pytest.mark.parametrize("text,ok", [
+    ("yes", True), ("Yes please proceed", True), ("No, wait", False), ("I'm not sure", False),
+    ("what are the options?", False),
+    # round-2 gate bug: "change" / "instead" / "actually" were treated as negations
+    ("Yes, please change the address.", True),
+    ("Yes, go ahead and exchange it instead of returning.", True),
+    ("No problem, yes proceed.", True),
+    ("Yes. Actually wait, no.", False),
+    ("Please don't proceed yet.", False),
+    # long simulated-customer replies from the dev split
+    ("Yes, please go ahead and submit the exchange. Both items are covered, and I don't have any other items to add.",
+     True),
+    ("Yes, go ahead and process the return. The robotic vacuum and the air purifier, nothing else.", True),
+    ("Hold on, I want to check something first.", False),
+])
 def test_affirmation(text, ok):
     assert is_affirmation(text) is ok
+
+
+def test_write_guard_requires_completeness_question_before_one_shot_write():
+    env = get_environment()
+    a = PolicyAgent(tools=env.get_tools(), domain_policy=env.get_policy(), llm="x", llm_args={},
+                    flags=frozenset({"write_guard"}))
+    exch = ("exchange_delivered_order_items", {"order_id": "#W1", "item_ids": ["i1"], "new_item_ids": ["i2"],
+                                               "payment_method_id": "card_1"})
+    plain = ask("I will exchange item i1 in order #W1 for i2, paid with card_1. Proceed?")
+    h = authed([plain, UserMessage(role="user", content="yes")])
+    assert "only be done once" in a.check(call(*exch, "x"), h, None)
+    full = ask("Exchange i1 -> i2 in order #W1 via card_1. This can only be done once per order: is that the "
+               "complete list of items? Proceed?")
+    h2 = authed([full, UserMessage(role="user", content="Yes, that's everything.")])
+    assert a.check(call(*exch, "x"), h2, None) is None
+    again = h2 + [call(*exch, "w"), result("w", ORDER), full, UserMessage(role="user", content="yes")]
+    assert "cannot run twice" in a.check(call(*exch, "z"), again, None)
+
+
+def test_write_guard_checks_gift_card_balance():
+    env = get_environment()
+    a = PolicyAgent(tools=env.get_tools(), domain_policy=env.get_policy(), llm="x", llm_args={},
+                    flags=frozenset({"write_guard"}))
+    user = {"user_id": "u1", "payment_methods": {"gift_card_1": {"source": "gift_card", "balance": 5.0}}}
+    prod = {"product_id": "p1", "variants": {"i2": {"item_id": "i2", "available": True, "price": 30.0}}}
+    exch = ("exchange_delivered_order_items", {"order_id": "#W1", "item_ids": ["i1"], "new_item_ids": ["i2"],
+                                               "payment_method_id": "gift_card_1"})
+    h = [call("find_user_id_by_email", {"email": "a"}, "c0"), result("c0", "u1"),
+         call("get_user_details", {"user_id": "u1"}, "c3"), result("c3", user),
+         call("get_order_details", {"order_id": "#W1"}, "c1"), result("c1", ORDER),
+         call("get_product_details", {"product_id": "p1"}, "c2"), result("c2", prod),
+         ask("Exchange i1 for i2 in #W1 with gift_card_1; it can only be done once, is that all items?"),
+         UserMessage(role="user", content="yes")]
+    assert "balance" in a.check(call(*exch, "x"), h, None)
+
+
+def test_claim_check_block_on_text_reply_does_not_crash(monkeypatch):
+    """INC-10: a guard that blocks a text-only reply used to index msg.tool_calls[0] and raise TypeError."""
+    import types
+
+    import support_evals.bench.agents as agents_mod
+
+    env = get_environment()
+    a = PolicyAgent(tools=env.get_tools(), domain_policy=env.get_policy(), llm="x", llm_args={},
+                    flags=frozenset(ALL_FLAGS) | {"planner_r3", "claim_check"})
+    replies = iter([AssistantMessage(role="assistant", content="Your return has been processed."),
+                    AssistantMessage(role="assistant", content="Your return has been processed."),
+                    AssistantMessage(role="assistant", content="Let me submit that now.")])
+    seen = []
+
+    def fake_generate(**kw):
+        seen.append(kw["messages"][-1])
+        return next(replies)
+
+    monkeypatch.setattr(agents_mod, "generate", fake_generate)
+    state = types.SimpleNamespace(messages=authed(), system_messages=[])
+    out = a._generate_next_message(UserMessage(role="user", content="Is it done?"), state)
+    assert out.content == "Let me submit that now."
+    assert [g["tool"] for g in a.guard_log] == [None, None]
+    assert "Your proposed reply" in seen[-1].content
 
 
 def test_fresh_affirmation_allows_lookup_after_yes():

@@ -102,3 +102,19 @@ is cached and replays identically. I added a one-level decode for well-formed st
 cached replies, so recorded runs still replay) but did not add lenient JSON repair, which would change the
 replay of already-recorded simulations. Effect: each agent has 119 of 120 simulations; pass^k uses each task's own
 trial count and the two tasks drop out of pass^3 only.
+
+## INC-10: the round-3 claim check crashed when it caught what it was built for
+**Symptom.** In the round-3 dev gate (`policy_agent_r3` on devplus, 40 tasks x 2), 9 of 80 simulations ended with
+`TypeError: 'NoneType' object is not subscriptable` and were not scored (17 failed attempts in
+`results/tau2/policy_agent_r3_devplus_k2/meta.json`; 9 simulations never completed).
+**Root cause.** `claim_check` blocks a *text* reply that says an action is done when no write ran. The retry loop
+then built its feedback from `msg.tool_calls[0]`, which is `None` for a text reply. The unit test called the
+predicate directly, so the loop was never exercised.
+**Why it matters for the numbers.** The 9 lost simulations are exactly the turns where the agent claimed an action
+it had not taken, so they are likely failures: missing not at random. The published gate (+1 pt, CI [-9, +11],
+NO-GO) used the 71 completed simulations; scoring the 9 as failures gives the sensitivity row in
+`results/round3_summary.json`. The verdict is NO-GO under every rule.
+**Fix.** The loop now handles a blocked text reply ("Your proposed reply ... was blocked"), and
+`test_claim_check_block_on_text_reply_does_not_crash` drives the real `_generate_next_message` loop with a scripted
+model. **Prevention.** Guard tests go through the loop, not just the predicate; agent-caused exceptions are scored as
+failed simulations in the sensitivity analysis instead of being dropped as infrastructure errors.
