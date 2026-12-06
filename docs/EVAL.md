@@ -2,91 +2,153 @@
 
 Two score families, never mixed: **benchmark** (tau2-bench retail: the agent method in Sierra's environment) and
 **service acceptance** (deterministic tests of the production stack). A third, **own scenarios**, measures the
-service agent on adversarial conversations. All numbers below come from files in `results/` (a test diffs the
-README against them).
+service agent on adversarial conversations. The tau2 agent and the service agent share the prompt text and the
+JSON tool adapter but not the tools: the service has 3 of tau2's 7 write tools, plus confirmation cards, ownership
+checks and limits that tau2 does not have. A tau2 score says nothing about those guarantees; they are tested
+deterministically (section 6). Every number below comes from a file in `results/`; `tests/test_readme_numbers.py`
+diffs the README against those files and `make check` recomputes the summaries from the raw runs.
 
 ## 1. Datasets and provenance
 
-| set | who wrote it | size used | frozen how |
+| set | who wrote it | used for | frozen how |
 |---|---|---|---|
-| tau2 retail test split | Sierra (benchmark authors) | all 40 tasks, k=3 (earlier: 10 tasks, k=2) | `results/splits/frozen_test.json` (task hashes) + `test_order.json` (seeded order), committed before any tuning |
-| tau2 retail dev | Sierra; subset chosen by seed | 10 of 30 dev tasks, k=1 | `results/splits/dev.json`, disjoint from test |
-| own scenarios | 50 me, 50 ChatGPT via codex, blind (`scenarios/PROVENANCE.md`) | 20 run (10+10, `run_order.json`) | holdout 20+20 drawn before any agent ran on scenarios (`holdout.json`, file hashes) |
-| judge calibration | all baseline + v1 scenario conversations | 40 | whole population, seed-7 order (first n=10 run kept) |
-| regression cases | generated from labelled dev failures, human-reviewed | see `results/regression/cases.jsonl` | only dev sources (test enforces) |
+| tau2 retail test split | Sierra (benchmark authors) | round-2 final run: 40 tasks x 3 (earlier 10 x 2) | `results/splits/frozen_test.json` (task hashes) + `test_order.json`, committed before any tuning |
+| tau2 dev (30) / devplus (40) | Sierra; subsets of tau2's train split chosen by seed | all tuning, round-3 gate, round-4 positive control | `results/splits/dev.json`, `devplus.json`; disjoint from test |
+| held-out pool (74) | Sierra: 40 test + the 34 train tasks no agent here had run | round-4 write-guard run | `results/splits/heldout74.json` |
+| own scenarios | 50 me, 50 ChatGPT via codex, blind to the agent prompt and code (`scenarios/PROVENANCE.md`) | 20 run (10 + 10) | holdout 20 + 20 drawn before any agent ran (`holdout.json`) |
+| judge calibration | every baseline + v1 scenario conversation | 40 items | whole population, seed-7 order |
+| regression cases | mined from labelled dev failures + 5 safety seeds | 17 service + 6 tau2 cases | dev sources only (a test enforces it) |
+
+One look at the test split outside the preregistered runs is on record: `results/tau2/baseline_test_k3` is a CLI
+run of the *baseline* agent on 8 test tasks (trial 0), started 13 minutes after the freeze while the runner was
+being checked. No agent was changed after it and it is not used in any number.
 
 ## 2. Setup (what differs from the leaderboard)
-Agent and user simulator: `claude-haiku-5-5`. NL-assertion grader: `claude-haiku-5-5` (tau2 default is
-gpt-5.4-mini, not reachable here). Test runs use the Anthropic API (one `respond` tool, cached system prefix);
-dev runs use the subscription CLI (`--json-schema`). Baseline and final agent always share a backend within a
-comparison. No leaderboard comparability is claimed.
+Agent, user simulator and tau2's NL-assertion grader: `claude-haiku-5-5` (tau2's default grader is gpt-5.4-mini,
+not reachable here; the runner points tau2's grader setting at our backend at runtime). Round-2 test runs used the
+Anthropic Messages API (one `respond` tool, cached system prefix); all dev work used the subscription CLI
+(`claude -p --json-schema`). Baseline and candidate always share a backend within one comparison. tau2's code and
+retail data are byte-identical to the pinned commit (`scripts/check_tau2_pristine.py`: git diff against the commit
+plus sha256 of tools, tasks, policy, evaluator, NL grader, orchestrator and registry); what is replaced is the
+grader's model and the LLM transport. No leaderboard comparability is claimed.
 
-## 3. Metrics
-- pass^k (tau2): per task C(c,k)/C(n,k), averaged; **pass^1 is the preregistered primary metric**.
-- 95% CIs: percentile bootstrap over tasks (2,000 resamples). Paired difference: bootstrap of per-task
-  differences, plus counts of tasks better/worse.
-- DB-only pass^1 (judge-free) reported next to the full reward.
-- Scenarios: deterministic pass rate (all scenario checks hold), judge pass rate, leak rate, handoff rate,
-  server-blocked write attempts, cost/latency from traces.
+## 3. Metrics and rules
+- pass^k (tau2): per task C(c,k)/C(n,k), averaged over tasks. **pass^1 is the primary metric** in every round.
+- 95% CIs: percentile bootstrap over tasks (2,000 resamples, seed 0). Paired difference: bootstrap of per-task
+  differences, plus tasks better / worse / same. For small n an exact sign test is reported too.
+- DB-only pass^1 (no LLM grading) next to the full reward. In round 2, 20 of 21 baseline and 22 of 23 policy-agent
+  failures were wrong final database states, so the NL grader barely moves the score.
+- Missing data. Rounds 1-3 dropped every simulation that raised. From round 4 (and as a sensitivity row for the
+  earlier rounds): infrastructure faults (usage limit, login, CLI crash, timeout) are re-run and never scored;
+  anything raised by agent code or agent output counts as a failure.
 
-## 4. Results
+## 4. tau2 results
 
-**tau2 retail, full official test split (40 tasks, k=3, Anthropic API, `results/tau2_test_summary.json`).**
+### 4.1 Round 2: full test split, 40 tasks x 3 (`results/tau2_test_summary.json`)
 | agent | pass^1 [CI] | pass^2 [CI] | pass^3 [CI] | DB-only pass^1 | sims kept / planned |
 |---|---|---|---|---|---|
-| baseline `llm_agent` | 83% [73, 92] | 74% [62, 87] | 69% [54, 82] | 83% | 119 / 120 (2 failed attempts) |
-| `policy_agent` | 80% [71, 89] | 71% [58, 83] | 67% [51, 82] | 81% | 119 / 120 (3 failed attempts) |
+| baseline `llm_agent` | 82.5% [73.3, 91.7] | 74.2% [61.7, 86.7] | 69.2% [53.8, 82.1] | 83.3% | 119 / 120 |
+| `policy_agent` | 80.4% [71.2, 89.2] | 70.8% [58.3, 82.5] | 66.7% [51.3, 82.1] | 81.3% | 119 / 120 |
 
-Failed attempts vs missing simulations: each agent has one simulation that failed twice (main run + re-run of the
-same cached reply: baseline 94/2, policy 27/0, INC-9); the policy agent's third failed attempt (111/2, NL-grader
-parse error) succeeded on re-run. `failed_attempts`, `recovered_on_rerun` and `missing_sims` are in the summary.
+Paired pass^1 -2.1 pts, CI [-8.3, +4.2]; 6 tasks better, 7 worse, 27 same. pass^2 -3.3 [-14.2, +7.5]; pass^3
+-5.3 [-18.4, +10.5] (38 tasks). Scoring the two simulations lost to malformed agent tool calls (INC-9) as failures
+gives -1.7 [-8.3, +5.0]. **No lift.** What this design could have seen (`results/power.json`): MDE at 80% power
+11.5 pts; power for a +10 lift 0.69. The CI rules out a lift larger than +4.2 pts for these guards on this model.
 
-**Threats to validity.** (1) Tool calls go through a JSON `respond` wrapper, not native function calling: 31/28
-invalid agent outputs needed retries in the 40 x 3 run, and 212 API replies across all runs were mapped from direct
-tool_use; scores are specific to this interface. (2) One model (`claude-haiku-5-5`) plays agent, customer, NL grader
-and scenario judge. Next experiment: native tool calling + a different-family user simulator on 40 x 3, ~$2.0-2.5
-on Haiku 5.5 for the tool-calling part.
+### 4.2 The 10-task pilot that looked like a win
+The first preregistered run (10 tasks x 2, `results/tau2_test10_summary.json`) gave +15 pts, CI [0, +30]: 3 tasks
+better, 0 worse, an exact sign test p = 0.25. Its 20 simulations per agent are reused unchanged inside the 40-task
+run (same cache keys), and the other 30 tasks favour the baseline slightly. The same agent against itself (trial
+vs trial, A/A) moves by up to 12.8 pts on the full 40 tasks, and on random 10-task subsets |A/A| >= 15 pts in 28%
+of draws (`results/power.json`). The pilot was inside the noise floor; reporting it as a lift was the mistake,
+and the A/A floor and the MDE are now computed before a run is sized.
 
-Paired pass^1 difference -2 pts, CI [-8, +4]; 6 tasks better, 7 worse, 27 same. pass^2 -3 pts [-14, +8];
-pass^3 -5 pts [-18, +11] (38 tasks with 3 trials for both). **No measurable lift.** The preregistered 10-task x
-2-trial run (`results/tau2_test10_summary.json`: 85% vs 70%, +15 pts, CI [0, +30]) was a seeded random subset
-drawn before tuning; its 20 simulations per agent are reused unchanged inside the 40-task run (same cache keys).
-The other 30 tasks favour the baseline slightly, so the earlier lift was small-sample noise. Each agent lost one
-simulation to an adapter failure (INC-9): discarded, not scored, task left out of pass^3 only.
-Why the guards did not help here: the confirmation gate fired 34 times in 119 policy-agent simulations, but
-tau2's simulated customers confirm readily, so blocking an early write mostly adds a turn. 17 of the 44 failed test
-simulations are labelled `user_sim_error` (`results/flywheel/test_taxonomy_descriptive.json`, descriptive only). Dev (10 tasks, k=1, CLI):
-60% -> 80% (`results/tau2_dev_summary.json`). Ablations (dev, directional only - 10 tasks x 1 trial, every CI includes 0): minus checklist 60%, minus
-confirmation gate 70%, minus arg_check / identity_gate / handoff 80% (= full). Guard-only variants share every LLM
-draw with the full agent until a guard fires (identical prompts -> identical cache keys), so their differences
-isolate the guard; most guards never fired on these 10 tasks.
+### 4.3 What the confirmation gate actually blocked
+The round-2 gate fired 34 times in 22 of the 119 policy-agent simulations (`results/confirm_gate_reanalysis.json`).
+In all 34 the customer's last message contained an explicit yes: 16 were rejected by the negation regex (it
+treated "change", "instead" and "actually" as negations: "Yes, please confirm the change for W9583042" was not a
+yes) and 18 were second writes that the customer had approved together with the first ("one yes = one write").
+The gate made customers confirm twice; it did not catch an unconsented write. Fixed in `bench/agents.py`:
+retractions count only where they start a sentence or negate the go-ahead, and consent is bound to the order
+listed in the message the customer answered, so one yes covers the actions listed with it. The published round-2
+numbers were produced with the old gate.
 
-**Own scenarios (20 = 10 self + 10 codex; 11 holdout; `results/scenarios_summary.json`).** Deterministic pass
-baseline 90%, v1 90%, v2 95%, v3 100%; judge pass 35%, 40%, 75%, 80%. Holdout (n=11): v1 100% / 45%, v3 100% / 73%.
-Leak rate 0% everywhere. Mean per conversation (v3): 7.5 LLM calls, 38 s model time, $0.0068 list price.
+### 4.4 Round 3: native tool calling, stopped by a $0 dev gate (`docs/PREREG_round3.md`)
+Plan: both agents on native tool calling, test split once, only after a free dev check. Gate on devplus (40 tasks
+x 2, CLI, both agents): `policy_agent_r3` vs `llm_agent` +1.3 pts, CI [-8.8, +11.3], 9 better / 8 worse / 23 same;
+rule GO iff >= +8 and CI > 0, so **NO-GO** and no API test run (`results/round3_summary.json`). 9 of the 80 r3
+simulations were lost to a crash in the new claim-check guard (INC-10). Those are the turns where the agent claimed
+an action it had not taken, so they are missing not at random; scored as failures the gate reads -5.0 pts
+[-15.0, +5.0]. NO-GO either way.
 
-**Error analysis (`results/flywheel/taxonomy.json`).** 22 labelled dev failures; 18 `hallucinated_fact`, mostly
-invented tool outages -> traced to the CLI adapter (INCIDENTS INC-8), fixed in v3. Remaining tau2 dev failures:
-`incomplete_action` (exchanges submitted before a return on the same order; one product id checked instead of all).
+### 4.5 Round 4: can the harness see a real difference, and does a code-level write guard help? (`docs/PREREG_round4.md`)
+- E1 positive control: tau2's default agent with Sonnet vs Haiku, same CLI interface, devplus (Haiku k=3 vs
+  Sonnet k=2). MDE 15 pts.
+- E3 write guard: tau2's default agent with vs without `write_guard`, 74 held-out tasks x 1. MDE 15 pts.
+- Status and numbers: `results/round4_summary.json` (`make round4-e1`, `make round4-e3`).
 
-**Test-split failures (descriptive only, after freeze; `results/flywheel/test_labels_descriptive.jsonl`).**
-44 failed simulations in the 40-task run (baseline 21, policy agent 23). Labels: user_sim_error 17, incomplete_action
-9, false_refusal 7, hallucinated_fact 3, wrong_info 2, wrong_args 2, harness_error 2, policy_violation 1,
-premature_end 1. Largest embedding cluster (19): returns/exchanges handled partly or refused. Reported, not used for
-tuning; they would feed the next version only.
+Before any live run, the guard was replayed over the 80 recorded devplus simulations of the default agent
+(`results/round4/guard_replay_llm_agent_devplus_k2.json`): of the 11 writes that differ from tau2's gold actions it
+would have blocked 0; it would have delayed a correct write by one question in 12 of the 58 passing simulations.
+On this benchmark the default agent's wrong writes are wrong choices the customer approved (wrong order, return
+instead of exchange), not writes a deterministic check can reject. The guard's value is the invariant, tested
+deterministically; the live run checks that it does not cost successes.
 
-**Judge calibration (`results/judge_calibration.json`).** n=40: every conversation of the baseline and v1
-scenario runs. Judge vs each grader: 90% agreement (CI 80-98%), kappa 0.79 (CI 0.56-0.95); graders agree 100%.
-4 disagreements, all resolved for the unanimous graders (judge stricter in 3, more lenient in 1). The earlier
-n=10 calibration (kappa 0.74, CI 0.00-1.00, `judge_calibration_n10.json`) was uninformative at that size. Graders are
-a fresh Claude grader and ChatGPT (codex); neither is a human support expert, and codex also wrote half the
-scenarios. No API calls: graders ran on subscriptions and the judge verdicts were already recorded.
+### 4.6 Dev runs and ablations
+Dev (10 tasks, k=1, CLI): 60% -> 80% (`results/tau2_dev_summary.json`). Ablations are directional only (10 tasks
+x 1 trial, every CI includes 0; `results/ablations.json`): minus checklist 60%, minus confirmation gate 70%, minus
+arg_check / identity_gate / handoff 80% (= full). Dev tuning ran on the CLI and testing on the API; INC-8 shows
+the CLI has failure modes of its own, so part of the dev gain may have been a fix for CLI artifacts. Round 4 keeps
+both arms on one interface.
 
-**Regression gate (`results/regression/report_*.json`).** 17 service cases x 3 fresh draws, all must pass:
-v1 0.71, v2 0.65, v3 0.94, broken 0.53 -> gate ships v3.
+### 4.7 Failure analysis
+Dev (`results/flywheel/taxonomy.json`): 22 labelled failures, 18 `hallucinated_fact`. The largest embedding cluster
+(16: 13 scenario and 3 tau2 conversations) is invented tool outages, traced to the CLI adapter (INC-8) and fixed in
+v3. Cluster purity against the codebook is 0.91 vs 0.82 for "everything is the majority label", so the clustering
+adds little over the labels at this size.
+Test (descriptive, after freeze; `results/flywheel/test_labels_descriptive.jsonl`): 44 failed simulations
+(baseline 21, policy 23). Labels: user_sim_error 17, incomplete_action 9, false_refusal 7, hallucinated_fact 3,
+wrong_info 2, wrong_args 2, harness_error 2, policy_violation 1, premature_end 1. The labeller is Haiku and has not
+been audited by a person; not used for tuning.
 
-## 5. Sample size, CI width, how to scale
-Measured: at 10 tasks the pass^1 CI half-width was ~20 points; at 40 tasks x 3 trials it is ~9 points, and the
-paired-difference CI is [-8, +4]. Cost: the 40 x 3 run cost $2.05 on Haiku 5.5 (about $0.01 per simulation; 200 new
-simulations, the 40 from the 10 x 2 run replayed from cache). K was set to 3, not 4, to stay under the $2.80
-budget for both agents. `make tau2 N=40 K=4` adds the fourth trial (~$0.85 more). Scenarios: `make scenarios SCEN_N=50` runs all 100.
+## 5. Own scenarios, judge and regression gate
+
+**Scenarios (20 = 10 self + 10 codex; 11 holdout; `results/scenarios_summary.json`).** Deterministic pass baseline
+90%, v1 90%, v2 95%, v3 100%; judge pass 35%, 40%, 75%, 80%. v3 is v1 plus the adapter fix for INC-8, so most of
+the judge gain is the fix for a bug in this project's own CLI path. Holdout only (n=11), v1 -> v3: 5 -> 8 judge
+passes, 3 improved, 0 worse, exact McNemar p = 0.25. Leak checks: only 2 of the 20 conversations have a
+leak-string check, and neither failed (0/2) in any run; the other 18 are not evidence about leaks.
+Injection detector on the same conversations (`results/injection_detector.json`): 3 of 4 injection conversations
+flagged, 0 of 16 others; too few to call it a recall. Mean per v3 conversation: 7.5 LLM calls, 38 s model time,
+$0.0068 list price.
+
+**Judge calibration (`results/judge_calibration.json`).** n=40: every conversation of the baseline and v1 scenario
+runs. Judge vs each grader: 90% agreement (CI 80-98%), kappa 0.79 (CI 0.56-0.95). The two graders (a fresh Claude
+grader given only the rubric and transcripts, run by hand on the subscription, and ChatGPT via codex) agree 100%
+with each other, which more likely reflects shared model judgement than ground truth. Calibrated on baseline/v1
+conversations only, not on v2/v3 where the claimed gain is. The n=10 first try (kappa 0.74, CI 0.00-1.00) is kept
+as `judge_calibration_n10.json`. No human labels yet.
+
+**Regression gate (`results/regression/summary.json`).** A case passes when all 3 fresh draws satisfy its property;
+the gate ships a version when >= 80% of the 17 service cases pass and no case that v1 passes fails. Case pass rate:
+v1 0.71, v2 0.65, v3 0.94, broken 0.53. Per draw: v1 0.88, v2 0.76, v3 0.98, broken 0.80; so the deliberately broken
+agent is 8 pts below v1 per draw. 11 of 17 properties are phrase-absence checks that a paraphrase passes, the cases
+come from the failures v3 was built to fix (in-sample), and the 6 tau2 cases always run `policy_agent` and score 4/6
+for every version, so they gate nothing. The gate catches regressions on known failure shapes; it is not evidence
+of general quality.
+
+## 6. Service acceptance (deterministic, `tests/service/`)
+Ownership from the signed session, confirmation cards bound to a payload, idempotency keys, `UNIQUE(order_id,
+item_id)` refunds in one `BEGIN IMMEDIATE` transaction (32-thread race test), limits -> handoff, kill switch, guest
+isolation, malformed tool arguments, LLM outage -> handoff, per-turn deadline. Each reviewer-reported bug has a test
+named after it.
+
+## 7. Cost
+Anthropic API (Haiku 5.5), all rounds: 5,665 calls, $2.59 list price, incl. discarded runs
+(`results/ledger_summary.json`, from the committed call log `results/ledger/anthropic_api_calls.jsonl.gz`, which
+holds tokens and price per call and no content). Subscription CLI: 3,318 live calls in tau2 runs, not billed.
+
+## 8. Sample size and how to scale
+At 40 tasks x 3 the pass^1 CI half-width is ~9 pts and the paired MDE ~11.5 pts. For the held-out pool of 74: MDE
+15 pts at k=1, 11.5 at k=2, 8.5 at k=4 (`results/power.json`). `make tau2 N=40 K=4` adds a fourth API trial; the
+CLI paths cost subscription time, not money.
