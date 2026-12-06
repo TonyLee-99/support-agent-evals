@@ -8,6 +8,7 @@ export interface Reply {
   content?: string | null;
   action_id?: string;
   summary?: string;
+  details?: string[];
 }
 
 export interface Span {
@@ -150,6 +151,11 @@ export class Widget {
     if (m.role === "confirmation" && m.action_id) {
       const card = el("div", "sw-card");
       card.append(el("div", "sw-card-label", "Please confirm"), el("div", "sw-card-body", m.summary ?? ""));
+      if (m.details?.length) {
+        const ul = el("ul", "sw-card-details");
+        m.details.forEach((d) => ul.append(el("li", "sw-card-detail", d)));
+        card.append(ul);
+      }
       const row = el("div", "sw-card-row");
       const yes = el("button", "sw-yes", "Confirm");
       const no = el("button", "sw-no", "Decline");

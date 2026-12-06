@@ -18,6 +18,7 @@ body.demo { margin:0; font: 15px/1.45 "Inter", system-ui, -apple-system, sans-se
 .sw-card { border:1px solid #e7dcc0; background:var(--card); border-radius:10px; padding:12px; align-self:stretch; }
 .sw-card-label { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--warn); font-weight:700; }
 .sw-card-body { margin:6px 0 10px; font-weight:550; }
+.sw-card-details { margin: 4px 0 8px; padding-left: 18px; font-size: 13px; }
 .sw-card-row { display:flex; gap:8px; } .sw-card-row button { flex:1; padding:7px; border-radius:7px; cursor:pointer; font-weight:600; }
 .sw-yes { background:var(--brand); color:var(--brand-ink); border:0; } .sw-no { background:#fff; border:1px solid var(--line); }
 .sw-card-done { opacity:.7; border-color:#99d6c9; } .sw-card-declined { opacity:.5; } .sw-card-escalated { opacity:.7; border-color:#e0c27a; }

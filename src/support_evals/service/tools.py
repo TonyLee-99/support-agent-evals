@@ -261,6 +261,37 @@ class Tools:
             return payload, f"Exchange {len(item_ids)} item(s) in {oid}; price difference ${diff:+.2f} via {pm}", refund
         raise ToolError(f"unknown write tool {name}")
 
+    def card_details(self, action_id: str) -> list[str]:
+        """What the customer is agreeing to, one line per item, rendered from the *sealed* payload of the pending
+        action (the same bytes that confirm executes), so the card cannot show one variant and execute another."""
+        r = self.store.conn().execute("SELECT tool, payload FROM pending_actions WHERE action_id=?",
+                                      (action_id,)).fetchone()
+        if r is None:
+            return []
+        tool, p = r["tool"], json.loads(r["payload"])
+        o = self.store.order(p["order_id"]) or {"items": []}
+        items = {i["item_id"]: i for i in o["items"]}
+
+        def label(item: dict[str, Any]) -> str:
+            opts = ", ".join(f"{k} {v}" for k, v in sorted((item.get("options") or {}).items()))
+            return f"{item.get('name', item.get('item_id'))} ({opts})" if opts else str(item.get("name"))
+        lines: list[str] = []
+        if tool == "cancel_pending_order":
+            lines += [f"Cancel: {label(items[i])}, ${items[i]['price']:.2f}" for i in p["item_ids"] if i in items]
+            lines.append(f"Refund ${p['amount']:.2f} to {p['refund_to']}")
+        elif tool == "return_delivered_order_items":
+            lines += [f"Return: {label(items[i])}, ${items[i]['price']:.2f}" for i in p["item_ids"] if i in items]
+            lines.append(f"Refund ${p['amount']:.2f} to {p['payment_method_id']}")
+        elif tool == "exchange_delivered_order_items":
+            for old, new in zip(p["item_ids"], p["new_item_ids"], strict=True):
+                it = items.get(old, {"item_id": old})
+                var = ((self.store.product(it.get("product_id", "")) or {}).get("variants") or {}).get(new, {})
+                newl = label({"name": it.get("name"), "options": var.get("options")})
+                lines.append(f"Exchange: {label(it)} -> {newl}, "
+                             f"{p['price_difference_by_item'].get(old, 0.0):+.2f}")
+            lines.append(f"Price difference ${p['price_difference']:+.2f} via {p['payment_method_id']}")
+        return lines
+
     def propose(self, s: Session, name: str, args: dict[str, Any]) -> dict[str, Any]:
         payload, summary, amount = self.validate_write(s, name, args)
         action_id = self.new_id("act")

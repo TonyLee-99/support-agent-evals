@@ -456,7 +456,9 @@ class Engine:
                 result: Any = {"status": "transferred", "ticket_id": tid}
             elif name in WRITE_TOOLS:
                 result = self.tools.propose(s, name, args)
-                card = {"role": "confirmation", "action_id": result["action_id"], "summary": result["summary"]}
+                # details go to the customer's card only, never into the model's tool result
+                card = {"role": "confirmation", "action_id": result["action_id"], "summary": result["summary"],
+                        "details": self.tools.card_details(result["action_id"])}
             else:
                 result = self.tools.read(s, name, args)
                 self._save_identity(s)

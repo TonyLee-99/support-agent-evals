@@ -265,3 +265,41 @@ def test_card_seal_key_is_not_the_session_secret(monkeypatch, store):
     assert eng.tools.key == load_config(validate=False).card_seal_key.encode()
     assert eng.tools.key != load_config(validate=False).session_secret.encode()
     assert agent_mod.Engine is Engine
+
+
+# --- codex review: the card did not show which variant the customer was agreeing to -----------------------------
+def test_card_shows_exact_replacement_variant(client, hdr, llm, store):
+    from .conftest import C_I1, C_O1, C_PM1
+    pid = next(i for i in store.order(C_O1)["items"] if i["item_id"] == C_I1)["product_id"]
+    doc = json.loads(store.conn().execute("SELECT doc FROM products WHERE product_id=?", (pid,)).fetchone()[0])
+    right, wrong = "9385662952", "8161321868"  # size L black full-zip vs size XS navy full-zip
+    doc["variants"][wrong]["price"] = doc["variants"][right]["price"]  # same count, same price: only the variant differs
+    store.conn().execute("UPDATE products SET doc=? WHERE product_id=?", (json.dumps(doc), pid))
+    cid = client.post("/v1/conversations", json={}, headers=hdr(C)).json()["conversation_id"]
+    cards = []
+    for new in (right, wrong):
+        llm.push(tool("exchange_delivered_order_items", order_id=C_O1, item_ids=[C_I1], new_item_ids=[new],
+                      payment_method_id=C_PM1), say("Please confirm."))
+        replies = client.post(f"/v1/conversations/{cid}/messages", json={"text": "exchange it"}, headers=hdr(C)).json()
+        cards.append(next(x for x in replies["replies"] if x["role"] == "confirmation"))
+    assert cards[0]["summary"] == cards[1]["summary"]  # the old card text could not tell them apart
+    assert cards[0]["details"] != cards[1]["details"]
+    assert "size L" in cards[0]["details"][0] and "size XS" in cards[1]["details"][0]
+    assert "size XL" in cards[0]["details"][0]  # the item being sent back is named too
+    # what the card shows is what confirm executes
+    client.post(f"/v1/conversations/{cid}/actions/{cards[1]['action_id']}/confirm",
+                headers={**hdr(C), "Idempotency-Key": "k1"})
+    ex = store.conn().execute("SELECT new_item_id FROM exchanges WHERE order_id=?", (C_O1,)).fetchone()
+    assert ex["new_item_id"] == wrong
+    opts = doc["variants"][wrong]["options"]
+    assert all(f"{k} {v}" in cards[1]["details"][0] for k, v in opts.items())
+
+
+def test_card_details_stay_out_of_the_model_prompt(client, hdr, llm):
+    cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
+    llm.push(tool("return_delivered_order_items", order_id=A_DELIVERED, item_ids=[A_ITEM], payment_method_id=A_PM),
+             say("Please confirm."))
+    r = client.post(f"/v1/conversations/{cid}/messages", json={"text": "return it"}, headers=hdr()).json()
+    card = next(x for x in r["replies"] if x["role"] == "confirmation")
+    assert card["details"][0].startswith("Return: Bluetooth Speaker (") and "$289.69" in card["details"][0]
+    assert all("Return: Bluetooth Speaker" not in p for p in llm.prompts)
