@@ -467,10 +467,40 @@ def test_codex7_reload_redraws_card_and_lost_response_retry_has_one_effect(clien
     assert retry["action"]["replayed"] and len(store.refunds()) == 1
 
 
-def test_codex7_expired_card_shows_expired(client, hdr, llm, store):
+def test_codex7_expired_card_shows_expired(client, hdr, llm, store, monkeypatch):
     cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
     llm.push(tool("return_delivered_order_items", order_id=A_DELIVERED, item_ids=[A_ITEM], payment_method_id=A_PM),
              say("Please confirm."))
     client.post(f"/v1/conversations/{cid}/messages", json={"text": "return it"}, headers=hdr())
-    store.conn().execute("UPDATE pending_actions SET expires_at=0")
+    from support_evals.service import tools as tools_mod
+    later = time.time() + 86400  # the clock moves; the row is untouched (editing it would break its seal)
+    monkeypatch.setattr(tools_mod.time, "time", lambda: later)
     assert client.get(f"/v1/conversations/{cid}", headers=hdr()).json()["actions"][0]["status"] == "expired"
+
+
+def test_codex4_altered_card_is_not_redrawn(client, hdr, llm, store):
+    cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
+    llm.push(tool("return_delivered_order_items", order_id=A_DELIVERED, item_ids=[A_ITEM], payment_method_id=A_PM),
+             say("Please confirm."))
+    client.post(f"/v1/conversations/{cid}/messages", json={"text": "return it"}, headers=hdr())
+    store.conn().execute("UPDATE pending_actions SET summary='Return 1 item; refund $1.00'")  # display text edited
+    a = client.get(f"/v1/conversations/{cid}", headers=hdr()).json()["actions"][0]
+    assert a["status"] == "invalid" and a["summary"] == "" and a["details"] == []
+    r = client.post(f"/v1/conversations/{cid}/actions/{a['action_id']}/confirm", headers={**hdr(), "Idempotency-Key": "k"})
+    assert r.status_code == 409 and store.refunds() == []
+
+
+def test_codex9_canaries_in_free_text_and_nested_fields_stay_out_of_telemetry(client, hdr, llm, store):
+    canary_mail, canary_text = "canary.person@example.com", "CANARY-7731 lives at 12 Secret Lane"
+    llm.push(tool("transfer_to_human_agents", summary=f"customer: {canary_mail}; intent: x; done: none; "
+                                                       f"reason: {canary_text}"))
+    cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
+    client.post(f"/v1/conversations/{cid}/messages", json={"text": "help"}, headers=hdr())
+    from support_evals.service.agent import redact_args
+    nested = redact_args({"order_id": "#W1", "extra": {"note": canary_text, "emails": [canary_mail]}})
+    assert canary_text not in json.dumps(nested) and canary_mail not in json.dumps(nested)
+    assert nested["order_id"] == "#W1"
+    spans = json.dumps(client.get(f"/v1/conversations/{cid}/trace", headers=hdr()).json())
+    otlp = json.dumps(client.get(f"/v1/conversations/{cid}/trace?format=otlp", headers=hdr()).json())
+    for blob in (spans, otlp):
+        assert canary_mail not in blob and "CANARY-7731" not in blob

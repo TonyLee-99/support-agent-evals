@@ -277,11 +277,15 @@ class Tools:
         """Every card of a conversation with its current status, so a client that lost a response (reload, dropped
         connection) can redraw pending cards and see what already executed. Read-only: nothing here executes."""
         rows = self.store.conn().execute(
-            "SELECT action_id, tool, summary, status, expires_at, result FROM pending_actions WHERE conversation_id=? "
-            "ORDER BY rowid", (conversation_id,)).fetchall()
+            "SELECT * FROM pending_actions WHERE conversation_id=? ORDER BY rowid", (conversation_id,)).fetchall()
         out = []
         for r in rows:
             status = r["status"]
+            if not hmac.compare_digest(self.seal_action(r), r["payload_hash"]):
+                # verified before display too, not only before execution: an altered card is never redrawn
+                out.append({"action_id": r["action_id"], "tool": r["tool"], "summary": "", "details": [],
+                            "status": "invalid", "result": None})
+                continue
             if status == "pending" and time.time() > r["expires_at"]:
                 status = "expired"
             res = json.loads(r["result"]) if r["result"] else None
