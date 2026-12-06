@@ -40,6 +40,7 @@ simulator and grader are all `claude-haiku-5-5`, so scores are not leaderboard-c
 | double submit / two tabs | one turn per conversation, 409 for the loser | `test_concurrent_messages_one_turn_wins` |
 | card says "exchange 1 item" but not which size | the card lists each item and the replacement variant, rendered from the sealed payload that confirm executes | `test_card_shows_exact_replacement_variant` |
 | confirm clicked while the bot is still replying | the confirm takes the same turn lock: 409 before anything executes | `test_confirm_during_reply_is_409_before_any_refund` |
+| page reload or a lost response after a card | the conversation read returns every card with its status; the widget resumes and redraws pending cards with the same idempotency key | `test_codex7_reload_redraws_card_and_lost_response_retry_has_one_effect` |
 | a turn outlives its lock | owner token: only the holder releases; a turn that lost its lock stops | `test_stale_lock_takeover_keeps_one_owner` |
 | malformed tool arguments, tool crash | schema validation; every call gets a result | `test_tool_args_never_500`, `test_unexpected_tool_exception_is_contained` |
 | model down or slow | per-turn deadline -> fixed reply + human handoff; confirm result survives | `test_llm_error_hands_off`, `test_turn_deadline`, `test_confirm_result_survives_llm_failure`, `test_model_path_exception_hands_off` |
@@ -197,9 +198,21 @@ per-call log (`results/ledger_summary.json`). Subscription CLI: 3,318 live calls
 - Scenario, judge and regression numbers rest on 11-40 items each; read the CIs.
 - Same model family everywhere; no human labels; tool calling emulated over JSON.
 - The service is single-instance SQLite and its rate limits and spend caps are per process; the Postgres least-privilege plan is in [docs/ROLLOUT.md](docs/ROLLOUT.md).
+- Guest privacy: a guest who gives a customer's email, or name + zip, can read that customer's order status and
+  items (redacted: no street address, payment methods, payment history or email). Knowing those is not proof of identity; production should allow guests
+  only public information or a one-time code sent to the account.
+- Spend caps are checked before every model call but not reserved, so concurrent turns of one client can overshoot
+  the cap by the calls already in flight.
+- Handoff: operators can read, claim, reply and resolve over the ops API (`test_codex8_operator_continues_and_closes_the_conversation`);
+  there is no operator UI and no notification to the customer outside the chat.
+- The default container backend is `replay`, so free-form widget chats miss the recorded cache and hand off. The
+  offline end-to-end flow (proposal -> confirm -> refund row -> order status) is `make trace-demo`, which CI also
+  runs inside the image with a scripted model. Not deployed anywhere.
+- The service path (own engine and tools) is not the path behind the tau2 scores; no service change here is shown to
+  improve task completion.
 
 ## From demo to production
-Postgres with per-path roles, real SSO instead of the demo login, an ops UI for the handoff queue, a live OTLP
+Postgres with per-path roles, real SSO instead of the demo login, an ops UI on top of the handoff API, a live OTLP
 exporter with `traceparent` propagation (today: stored spans rendered as OTLP/JSON on request), rate limits and
 spend caps in a shared store instead of per process, a weekly graded shadow sample, and the staged rollout in
 [docs/ROLLOUT.md](docs/ROLLOUT.md) (shadow -> 5% -> 25% -> GA with guardrails and the kill switch).
