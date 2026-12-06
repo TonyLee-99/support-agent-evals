@@ -69,7 +69,8 @@
  ],
  "aa_summary": {
   "max_abs_diff_full": 0.1282,
-  "mean_share_abs_diff_ge_15pts_n10": 0.2807
+  "mean_share_abs_diff_ge_15pts_n10": 0.2807,
+  "mean_abs_diff_full": 0.0689
  },
  "pilot_test10": {
   "diff": 0.15,
@@ -126,5 +127,28 @@
   "mde_80": 0.15,
   "alt_74x2_mde_80": 0.115,
   "alt_74x4_mde_80": 0.085
+ },
+ "pilot_design_null": {
+  "design": "no real difference; 10 tasks drawn from the 40 test tasks, k=2 trials per arm (the pilot's design)",
+  "share_diff_ge_+15pts": 0.1063,
+  "share_abs_diff_ge_15pts": 0.2157,
+  "k1_for_comparison": {
+   "share_diff_ge_+15pts": 0.1372,
+   "share_abs_diff_ge_15pts": 0.2788
+  }
+ },
+ "E3_amended": {
+  "design": "34 never-run train tasks x 2 trials per arm, CLI (amendment 1 to PREREG_round4)",
+  "baseline_proxy_pass1": 0.725,
+  "power": {
+   "+5": 0.12,
+   "+10": 0.319,
+   "+15": 0.633,
+   "+20": 0.903,
+   "+25": 0.996
+  },
+  "mde_80": 0.18,
+  "alt_34x1_mde_80": 0.22,
+  "alt_34x4_mde_80": 0.135
  }
 }

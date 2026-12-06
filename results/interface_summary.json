@@ -157,5 +157,18 @@
   "agent_invalid_retried": 59,
   "unwrapped_agent": 5,
   "unwrapped_user_sim": 52
+ },
+ "_test40_cli_fallback": {
+  "runs": [
+   "llm_agent_test40_api",
+   "policy_agent_test40_api"
+  ],
+  "window": [
+   "2026-11-11T11:41:35",
+   "2026-11-11T12:05:48"
+  ],
+  "live_calls": 4397,
+  "api_calls_logged": 4397,
+  "cli_fallback_calls": 0
  }
 }

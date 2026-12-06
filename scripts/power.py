@@ -94,6 +94,18 @@ def aa(bt: dict[str, list[int]], t1: int, t2: int, rng: np.random.Generator, sub
     return out
 
 
+def null_share(p: np.ndarray, n_tasks: int, k: int, rng: np.random.Generator, n_draw: int = 20000,
+               threshold: float = 0.15) -> dict[str, float]:
+    """No real difference: both arms draw k trials from the same latent task rates, on n_tasks tasks sampled
+    without replacement from the pool. Share of experiments that show a lift >= threshold (and |diff| >=)."""
+    d = np.empty(n_draw)
+    for i in range(n_draw):
+        idx = rng.choice(len(p), n_tasks, replace=False)
+        d[i] = (rng.binomial(k, p[idx]) / k - rng.binomial(k, p[idx]) / k).mean()
+    return {"share_diff_ge_+15pts": round(float((d >= threshold - 1e-9).mean()), 4),
+            "share_abs_diff_ge_15pts": round(float((np.abs(d) >= threshold - 1e-9).mean()), 4)}
+
+
 def sign_test_two_sided(better: int, worse: int) -> float:
     n = better + worse
     k = min(better, worse)
@@ -157,6 +169,23 @@ def main() -> None:
                         "mde_80": mde(p_pool, 74, 1, 1, SEED),
                         "alt_74x2_mde_80": mde(p_pool, 74, 2, 2, SEED),
                         "alt_74x4_mde_80": mde(p_pool, 74, 4, 4, SEED)}
+    # --- added 2026-12-06 (round-4 amendment); fresh generators, so every number above is unchanged ------------
+    # A/A as a mean, not only the maximum over the 7 trial pairs
+    out["aa_summary"]["mean_abs_diff_full"] = round(float(np.mean(full)), 4)
+    # the null for the pilot's own design: 10 of the 40 test tasks, k=2 trials per arm, one-sided +15 claim
+    p_test_both = latent({t: base[t] + pol.get(t, []) for t in base})  # per task, both agents' trials pooled
+    out["pilot_design_null"] = {
+        "design": "no real difference; 10 tasks drawn from the 40 test tasks, k=2 trials per arm (the pilot's design)",
+        **null_share(p_test_both, 10, 2, np.random.default_rng(SEED + 1)),
+        "k1_for_comparison": null_share(p_test_both, 10, 1, np.random.default_rng(SEED + 2))}
+    # E3 as amended: primary pool = the 34 train tasks no agent here has run (rates unknown; devplus as proxy)
+    out["E3_amended"] = {"design": "34 never-run train tasks x 2 trials per arm, CLI (amendment 1 to PREREG_round4)",
+                         "baseline_proxy_pass1": round(float(p_dp.mean()), 4),
+                         "power": {f"+{int(d * 100)}": round(power(p_dp, d, 34, 2, 2, np.random.default_rng(SEED)), 3)
+                                   for d in LIFTS},
+                         "mde_80": mde(p_dp, 34, 2, 2, SEED),
+                         "alt_34x1_mde_80": mde(p_dp, 34, 1, 1, SEED),
+                         "alt_34x4_mde_80": mde(p_dp, 34, 4, 4, SEED)}
     (R / "power.json").write_text(json.dumps(out, indent=1))
     print(json.dumps({k: v for k, v in out.items() if k != "method"}, indent=1))
 

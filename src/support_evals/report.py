@@ -282,8 +282,34 @@ def interface() -> None:
     t40 = [out[r] for r in ("llm_agent_test40_api", "policy_agent_test40_api") if r in out]
     out["_test40_total"] = {k: sum(x[k] for x in t40) for k in ("agent_invalid_retried", "unwrapped_agent",
                                                                  "unwrapped_user_sim")}
+    out["_test40_cli_fallback"] = test40_fallback_check()
     (R / "interface_summary.json").write_text(json.dumps(out, indent=1))
     print(json.dumps(out["_test40_total"]))
+
+
+def test40_fallback_check() -> dict[str, Any]:
+    """Were the round-2 test runs API-only? The API client falls back to the CLI over the budget cap and that is not
+    marked in the sims, so check the call log instead: every live model call the two test40 runs made (they ran
+    side by side) must have an API row in `results/ledger/anthropic_api_calls.jsonl.gz` inside their time window
+    (+-60 s for the grader calls after the last simulation). A fallback call has no row."""
+    import datetime as dt
+    import gzip
+
+    runs = ["llm_agent_test40_api", "policy_agent_test40_api"]
+    live, starts, ends = 0, [], []
+    for r in runs:
+        st = _meta(r).get("adapter_stats", {})
+        live += sum(v for k, v in st.items() if k.endswith(":live"))
+        sims = load_sims(R / "tau2" / r)
+        starts.append(min(x["start_time"] for x in sims))
+        ends.append(max(x["end_time"] for x in sims))
+    pad = dt.timedelta(seconds=60)
+    lo = (dt.datetime.fromisoformat(min(starts)) - pad).isoformat(timespec="seconds")
+    hi = (dt.datetime.fromisoformat(max(ends)) + pad).isoformat(timespec="seconds")
+    rows = [json.loads(x) for x in gzip.open(R / "ledger" / "anthropic_api_calls.jsonl.gz", "rt")]
+    logged = sum(1 for x in rows if x.get("kind", "call") == "call" and lo <= x["ts"] <= hi)
+    return {"runs": runs, "window": [lo, hi], "live_calls": live, "api_calls_logged": logged,
+            "cli_fallback_calls": max(0, live - logged)}
 
 
 def invalid_rate(run: str) -> dict[str, Any]:
@@ -453,18 +479,19 @@ def round4() -> None:
                              "flagged": bool(abs(m_new - m_old) >= 0.15)}
     out["E1_positive_control"] = {"question": "Sonnet vs Haiku as tau2's default agent, same CLI interface, devplus",
                                   **e1}
-    e3 = _compare([("e3_llm_agent_heldout74", None)], [("e3_guarded_heldout74", None)], [1])
+    # amendment 1 (docs/PREREG_round4.md): the 34 never-run train tasks x 2 trials; the 40 test tasks are not used
+    e3a, e3b = [("e3_llm_agent_fresh34_k2", None)], [("e3_guarded_fresh34_k2", None)]
+    e3 = _compare(e3a, e3b, [1, 2])
     if e3["status"] == "done":
         p = e3["primary_pass^1"]
         e3["verdict"] = "supported" if p["ci95"][0] > 0 else "harm" if p["ci95"][1] < 0 else "no detectable effect"
-        stratum = [t for t in json.loads((R / "splits" / "heldout74.json").read_text())["task_ids"]
+        stratum = [t for t in json.loads((R / "splits" / "heldout74.json").read_text())["fresh_train"]
                    if any(a["name"] in ONE_SHOT for a in tasks[t]["evaluation_criteria"]["actions"])]
-        e3["stratum_one_shot"] = {"n_tasks": len(stratum),
-                                  **_compare([("e3_llm_agent_heldout74", None)], [("e3_guarded_heldout74", None)],
-                                             [1], tasks=stratum)}
-        guards = [len(x.get("se_guard_log", [])) for x in load_sims(R / "tau2" / "e3_guarded_heldout74")]
+        e3["stratum_one_shot"] = {"n_tasks": len(stratum), **_compare(e3a, e3b, [1], tasks=stratum)}
+        guards = [len(x.get("se_guard_log", [])) for x in load_sims(R / "tau2" / "e3_guarded_fresh34_k2")]
         e3["guard_interventions_per_sim"] = round(float(np.mean(guards)), 3)
-    out["E3_write_guard"] = {"question": "tau2 default agent + code write guard vs without, 74 held-out tasks", **e3}
+    out["E3_write_guard"] = {"question": "tau2 default agent + code write guard vs without, 34 never-run train tasks "
+                                         "x 2 (amendment 1); predicted null, a no-harm check", **e3}
     (R / "round4_summary.json").write_text(json.dumps(out, indent=1))
     print(json.dumps({k: (v.get("status"), v.get("verdict")) for k, v in out.items() if isinstance(v, dict)}))
 

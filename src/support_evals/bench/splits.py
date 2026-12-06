@@ -52,6 +52,8 @@ def load_split(name: str) -> list[str]:
         return json.loads((SPLITS_DIR / "devplus.json").read_text())["task_ids"]
     if name == "heldout74":
         return json.loads((SPLITS_DIR / "heldout74.json").read_text())["task_ids"]
+    if name == "fresh34":  # round-4 amendment 1: the 34 train tasks no agent here has run (inside heldout74.json)
+        return json.loads((SPLITS_DIR / "heldout74.json").read_text())["fresh_train"]
     if name == "train_rest":
         dev = set(load_split("dev"))
         return [i for i in official_splits()["train"] if i not in dev]

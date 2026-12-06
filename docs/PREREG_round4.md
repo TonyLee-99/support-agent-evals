@@ -66,3 +66,33 @@ are kept, the run id refuses a changed configuration). No arm is re-run to "impr
 
 ## Not in this round
 A different-family user simulator, the native tool-calling interface (API money) and human labels for the judge.
+
+## Amendment 1 (2026-12-06, after review, before any E3 simulation; E1 unchanged)
+**Disclosure.** The E3 "Tasks" line above says test transcripts were not read to design the guard. That is not
+accurate for one part of it. The consent rule that `write_guard` uses (`consent_reason` in `bench/agents.py`: a
+yes counts only if it answers a message listing that order, and binds one confirmation to the actions listed with
+it) was written after an automated reanalysis of the round-2 *test* transcripts of `policy_agent_test40_api`
+(`scripts/confirm_gate_reanalysis.py`, `results/confirm_gate_reanalysis.json`; EVAL section 4.3 quotes one of
+them). No agent saw those tasks during tuning, but the guard's consent rule was informed by them, so the 40 test
+tasks are not a clean held-out pool for this guard.
+
+**E3 as amended.**
+- Tasks: only the 34 train tasks no agent in this repo has run (`fresh34` = `heldout74.json["fresh_train"]`, already
+  frozen by hash). The 40 test tasks are dropped from E3; they are not run as a secondary either.
+- Trials: 2 per arm (136 simulations, about the same compute as the original 148). Run ids
+  `e3_llm_agent_fresh34_k2`, `e3_guarded_fresh34_k2` (`make round4-e3`).
+- Statistic and decision rule as before (paired pass^1, CI lower bound > 0 = supported; upper bound < 0 = harm;
+  otherwise "no detectable effect"). pass^2 is secondary.
+- Power (`results/power.json` `E3_amended`, devplus rates as the proxy for the unseen tasks): +10 pts 0.32,
+  +15 pts 0.63, +20 pts 0.90; MDE 18 pts (34 x 1 would be 22, 34 x 4 would be 13.5).
+- Secondary stratum: the 15 of the 34 whose gold actions include an exchange or item modification.
+- **Stated plainly: E3 is predicted null.** On the recorded devplus runs the guard would block 0 of the 11 wrong
+  writes. E3 is a no-harm check on unseen tasks; it cannot show that the guard improves tau2 scores, and a null
+  result will be reported as "no detectable effect, MDE 18 pts", not as evidence that the guard is useless. The
+  guard's case rests on its deterministic tests. **E1 is this round's headline question.**
+
+**Correction to a number quoted with the pilot.** The A/A figure used in the README ("15 pts or more on 28% of
+random 10-task subsets") compares single trials. For the pilot's own design (10 tasks, 2 trials per arm, a
+one-sided +15 claim) the share of no-difference experiments showing +15 or more is 10.6% (21.6% for |diff| >= 15;
+`results/power.json` `pilot_design_null`). The conclusion is unchanged: the pilot's +15 was within what noise
+produces about one time in ten.

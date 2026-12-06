@@ -34,3 +34,13 @@ def test_heldout74_is_test_plus_never_run_train():
     assert set(load_split("test")) <= set(pool)
     assert not set(load_split("devplus")) & set(pool)
     assert make_heldout74()["task_ids"] == pool  # frozen file == recomputation from tau2's split file
+
+
+def test_fresh34_is_never_run_and_clean():
+    """Round-4 amendment 1: E3 runs only on train tasks no agent here has run (not test, not devplus)."""
+    from support_evals.bench.splits import load_split
+
+    fresh = load_split("fresh34")
+    assert len(fresh) == len(set(fresh)) == 34
+    assert not set(fresh) & set(load_split("test")) and not set(fresh) & set(load_split("devplus"))
+    assert set(fresh) <= set(load_split("heldout74"))
