@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -104,14 +105,25 @@ def render(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None,
                 fn = tc.get("function", tc)
                 lines += [f"[assistant tool_call id={tc.get('id')}]", f"{fn.get('name')} {fn.get('arguments')}"]
         elif role == "tool":
-            lines += [f"[tool result id={m.get('tool_call_id')}]", text]
+            lines += [f"[tool result id={m.get('tool_call_id')}]", quote_markers(text)]
         elif role == "system":
             lines += ["[system]", text]
         else:
-            lines += ["[user]", text]
+            lines += ["[user]", quote_markers(text)]
         lines.append("")
     lines.append("Write your next reply as one JSON object.")
     return "\n\n".join(sys_parts), "\n".join(lines)
+
+
+_MARKER = re.compile(r"(?mi)^(\s*)\[(?=(user|assistant|system|tool)\b)")
+
+
+def quote_markers(text: str) -> str:
+    """Untrusted text (customer messages, tool output) must not be able to start a line that looks like one of our
+    transcript markers ("[tool result id=...]", "[system]"), or a customer could forge a tool result or a system
+    turn. A leading backslash keeps the text readable and makes the forgery visible. No-op on ordinary text, so
+    recorded prompts (and their cache keys) are unchanged."""
+    return _MARKER.sub(r"\1\\[", text)
 
 
 class AdapterError(ValueError):
