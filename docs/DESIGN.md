@@ -132,12 +132,17 @@ flag, on dev, k=1 (budget permitting k=2).
   me and codex, each blind to the judge's output and to each other; the judge (claude-sonnet) grades the same 30.
   Report Cohen's kappa + raw agreement, bootstrap CIs, and every disagreement. Neither grader is a human customer
   support expert; this is stated, and a human re-grade by me is listed as a follow-up.
+  As run (`results/judge_calibration.json`): not a 30-item stratified sample but the whole population of 40
+  conversations (every baseline and v1 scenario conversation, seed-7 order); graders a fresh Claude grader given
+  only the rubric and transcripts, and ChatGPT via codex; the judge is `claude-haiku-5-5`, not Sonnet. The first
+  10-item try is kept as `judge_calibration_n10.json`. The human re-grade is still open.
 
 ## 8. Offline / CI story
 
 `SE_LLM_BACKEND=replay` makes every LLM call a cache lookup; a miss raises. `make check` = ruff + mypy (service +
 llm) + pytest + widget type-check, all offline. tau2 simulations are not re-run in CI; CI recomputes metrics from the
-committed `results/tau2/*/sims.jsonl.gz` and checks them against the summary files.
+committed `results/tau2/*/sims.jsonl.gz` and checks them against the summary files (`make integrity`, part of
+`make check`: `scripts/check_results.py` for every published summary, `scripts/check_tau2_pristine.py`).
 
 ## 9. Changes after design review (2026-11-11)
 

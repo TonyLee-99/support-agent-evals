@@ -47,7 +47,7 @@ grader's model and the LLM transport. No leaderboard comparability is claimed.
 ### 4.1 Round 2: full test split, 40 tasks x 3 (`results/tau2_test_summary.json`)
 | agent | pass^1 [CI] | pass^2 [CI] | pass^3 [CI] | DB-only pass^1 | sims kept / planned |
 |---|---|---|---|---|---|
-| baseline `llm_agent` | 82.5% [73.3, 91.7] | 74.2% [61.7, 86.7] | 69.2% [53.8, 82.1] | 83.3% | 119 / 120 |
+| baseline `llm_agent` | 82.5% [73.3, 91.7] | 74.2% [61.7, 86.7] | 69.2% [53.9, 82.1] | 83.3% | 119 / 120 |
 | `policy_agent` | 80.4% [71.2, 89.2] | 70.8% [58.3, 82.5] | 66.7% [51.3, 82.1] | 81.3% | 119 / 120 |
 
 Paired pass^1 -2.1 pts, CI [-8.3, +4.2]; 6 tasks better, 7 worse, 27 same. pass^2 -3.3 [-14.2, +7.5]; pass^3

@@ -60,7 +60,7 @@ Fixed on 2026-11-11 before any agent code was written. At the end each line gets
 - Policy-violation rate on own holdout scenarios (deterministic checks): final < baseline.
 - Judge vs grader agreement: kappa >= 0.6 (report the real value regardless).
 
-## Results (2026-11-11; tau2 re-run on the full 40-task test split, k=3; scenarios 20, calibration 10)
+## Results (2026-11-11, updated 2026-12-06; tau2 full 40-task test split, k=3; scenarios 20, calibration 40)
 
 | # | result | evidence |
 |---|---|---|
@@ -71,18 +71,18 @@ Fixed on 2026-11-11 before any agent code was written. At the end each line gets
 | A5 | PASS | baseline = unmodified `llm_agent`, same model/backend (config block) |
 | A6 | PASS | `results/ablations.json` (directional only: 10 tasks x 1 trial, every CI includes 0) |
 | A7 | PASS (narrowed) | every run is replayable from the local live cache (`data/cache`, not committed); the committed `cache/ci` holds what CI replays: one full tau2 simulation (`tests/test_replay_tau2.py`) and the whole regression suite; ledger in `results/ledger_summary.json` |
-| B1-B8 | PASS (after acceptance fixes) | `tests/service/` (38 tests). The independent acceptance review found and I fixed: exchange refunds bypassing limits (B5), confirmation not binding the amount/order version, the kill switch not stopping already-proposed cards, handoff leaving cards confirmable and empty summary fields (B7), confirm spans without outcome (B8) |
+| B1-B8 | PASS (after acceptance fixes) | `tests/service/`. Acceptance review found and I fixed: exchange refunds bypassing limits (B5), confirmation not binding the amount/order version, the kill switch not stopping already-proposed cards, handoff leaving cards confirmable and empty summary fields (B7), confirm spans without outcome (B8) |
 | B9 | PASS | `cd web/widget && npm run check` (strict tsc, build, 3 node tests); served at `/widget` |
 | C1 | PASS | `scenarios/PROVENANCE.md`, `holdout.json` (hashes), `tests/test_scenarios.py` |
 | C2 | PASS (subset) | 20 of 100 scenarios run for 4 versions; dev/holdout split reported |
 | C3 | PASS | dev: `results/flywheel/labels.jsonl`, `taxonomy.json`; test failures labelled descriptively only in `test_labels_descriptive.jsonl` (never fed to cases or prompts) |
 | C4 | PASS | `tests/test_regression_gate.py`: gate passes v3, fails v1/v2/broken, replays offline |
-| C5 | PASS (n=40) | `results/judge_calibration.json` (raw agreement and kappa, each with bootstrap CIs; disagreement + resolution) |
+| C5 | PARTIAL | n=40 instead of 30, kappa and agreement with bootstrap CIs, every disagreement resolved (`results/judge_calibration.json`). Not as specified: the two graders are models (a fresh Claude grader and codex), not me; no human labels yet |
 | C6 | PASS | taxonomy by version on the dashboard |
 | D1-D4 | PASS | `make check`; `scripts/check_dashboard.py`; `tests/test_readme_numbers.py`; `scripts/check_docs.py` |
 
-Targets: pass^1 +5 pts -> **not met**: on the full split -2 pts, paired CI [-8, +4] (the +15 on the 10-task
-subset did not replicate). Service B1-B9 all pass -> **met**. Policy-violation
+Targets: pass^1 +5 pts -> **not met**: on the full split -2.1 pts, paired CI [-8.3, +4.2] (the +15 on the 10-task
+subset did not replicate; round 3's dev gate was NO-GO, round 4 is preregistered in `PREREG_round4.md`). Service B1-B9 all pass -> **met**. Policy-violation
 rate on holdout scenarios final < baseline -> **not demonstrated**: both are 0 (no leaks, no forbidden tool calls,
 no refunds above the expected amount). The baseline's two failing holdout checks (S040 missing handoff, C043
 incomplete exchange) are task-completion failures, not policy violations; v3 passes all 11. Judge

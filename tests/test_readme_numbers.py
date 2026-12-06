@@ -1,5 +1,6 @@
 """Every headline number in README is regenerated from results/*.json and must appear verbatim."""
 
+import gzip
 import json
 from pathlib import Path
 
@@ -18,33 +19,129 @@ def pct(x: float) -> str:
     return f"{half_up(100 * x)}%"
 
 
+def _d1(x: float):
+    from decimal import ROUND_HALF_UP, Decimal
+
+    # half-up on the stored decimal (0.8205 -> 82.1; float 100*0.8205 would give 82.0)
+    return (Decimal(str(x)) * 100).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+
+
+def p1(x: float) -> str:
+    return f"{_d1(x)}"
+
+
+def s1(x: float) -> str:
+    return f"{_d1(x):+}".replace("+0.0", "0.0")
+
+
+def ci1(c: list[float]) -> str:
+    return f"CI [{s1(c[0])}, {s1(c[1])}]"
+
+
+def j(name: str):
+    return json.loads((R / name).read_text())
+
+
 def test_tau2_numbers():
-    s = json.loads((R / "tau2_test_summary.json").read_text())
+    s = j("tau2_test_summary.json")
     b, p = s["runs"]["baseline"], s["runs"]["policy_agent"]
-    c = s["comparison"]["pass^1"]
+    c, c3 = s["comparison"]["pass^1"], s["comparison"]["pass^3"]
+
     def ci(x):
-        return f"{pct(x['mean'])} [{half_up(100 * x['ci95'][0])}, {half_up(100 * x['ci95'][1])}]"
+        return f"{p1(x['mean'])}% [{p1(x['ci95'][0])}, {p1(x['ci95'][1])}]"
 
-    def signed(v):
-        return f"{half_up(100 * v):+d}".replace("+0", "0")
-
-    c3 = s["comparison"]["pass^3"]
-    for needle in (f"pass^1 {pct(p['pass^1']['mean'])} vs {pct(b['pass^1']['mean'])}",
+    sens = s["sensitivity_agent_errors_as_failures"]["paired_pass^1"]
+    for needle in (f"pass^1 {p1(p['pass^1']['mean'])}% vs {p1(b['pass^1']['mean'])}%",
                    *(ci(r[f"pass^{k}"]) for r in (b, p) for k in (1, 2, 3)),
-                   f"{signed(c['diff'])} pts, CI [{signed(c['ci95'][0])}, {signed(c['ci95'][1])}]",
-                   f"pass^3: {signed(c3['diff'])} pts, CI [{signed(c3['ci95'][0])}, {signed(c3['ci95'][1])}]",
-                   f"{c['tasks_better']} tasks better, {c['tasks_worse']} worse"):
+                   f"paired {s1(c['diff'])} pts, {ci1(c['ci95'])}",
+                   f"| {s1(c['diff'])} pts, {ci1(c['ci95'])} |",
+                   f"pass^3: {s1(c3['diff'])} pts,\nCI [{s1(c3['ci95'][0])}, {s1(c3['ci95'][1])}]",
+                   f"{c['tasks_better']} tasks better, {c['tasks_worse']} worse",
+                   f"gives {s1(sens['diff'])} pts, {ci1(sens['ci95'])}",
+                   f"{p1(b['db_only']['pass^1']['mean'])}% |"):
         assert needle in README, needle
 
 
+def test_pilot_power_and_aa_floor():
+    pw = j("power.json")
+    pil = pw["pilot_test10"]
+    assert f"+{half_up(100 * pil['diff'])} pts, CI [{half_up(100 * pil['ci95'][0])}, +{half_up(100 * pil['ci95'][1])}]" \
+        in README
+    assert f"sign test p = {pil['sign_test_p_two_sided']}" in README
+    assert f"{pil['tasks_better']} tasks better,\n{pil['tasks_worse']} worse" in README
+    assert f"up to {p1(pw['aa_summary']['max_abs_diff_full'])} pts" in README
+    assert f"on {pct(pw['aa_summary']['mean_share_abs_diff_ge_15pts_n10'])} of random 10-task subsets" in README
+    assert f"+{p1(pw['round2_test_40x3']['mde_80'])} pts at 80% power" in README
+    assert f"below ~{p1(pw['round2_test_40x3']['mde_80'])} pts" in README
+    assert pw["E1_design"]["mde_80"] == pw["E3_design"]["mde_80"]
+    assert f"MDE {half_up(100 * pw['E1_design']['mde_80'])} pts each" in README
+
+
+def test_round3_gate():
+    g = j("round3_summary.json")["gate"]
+    c = g["paired_pass^1"]
+    assert f"| {s1(c['diff'])} pts, {ci1(c['ci95'])} | **{g['verdict']}**" in README
+
+
+def test_round4_status_is_honest():
+    r4 = j("round4_summary.json")
+    not_run = all(r4[k]["status"] == "not run" for k in ("E1_positive_control", "E3_write_guard"))
+    assert ("preregistered, not run yet" in README) == not_run
+
+
+def test_confirm_gate_and_guard_replay():
+    c = j("confirm_gate_reanalysis.json")
+    cats = c["categories"]
+    assert f"fired {c['fires']} times in {c['sims_with_a_fire']} of 119" in README
+    assert f"reads {c['fires_where_fixed_rule_reads_a_yes']} of the {c['fires']} as consent" in README
+    assert f"{cats['yes_rejected_by_r2_negation_regex']} were the negation regex" in README
+    assert f"{cats['yes_already_used_by_an_earlier_write (r2: one yes = one write)']} were second writes" in README
+    g = j("round4/guard_replay_llm_agent_devplus_k2.json")
+    assert f"block {g['blocked_wrong_writes']} of the\n{g['wrong_writes']} wrong writes" in README
+    assert f"over {g['n_sims']} recorded dev simulations" in README
+
+
+def test_interface_counts():
+    t = j("interface_summary.json")["_test40_total"]
+    assert f"retried {t['agent_invalid_retried']} invalid agent outputs and mapped {t['unwrapped_agent']} agent and " \
+           f"{t['unwrapped_user_sim']} simulator replies" in README
+
+
+def test_cost_from_committed_call_log():
+    led = j("ledger_summary.json")
+    rows = [json.loads(x) for x in gzip.open(R / "ledger" / "anthropic_api_calls.jsonl.gz", "rt")]
+    calls = sum(r.get("kind", "call") == "call" for r in rows)
+    assert calls == led["anthropic_api"]["calls"]
+    assert abs(sum(r["usd"] for r in rows) - led["anthropic_api"]["usd"]) < 1e-3
+    assert f"{calls:,} calls, ${led['anthropic_api']['usd']:.2f} list price" in README
+    assert f"{led['claude_cli_subscription']['tau2_live_calls']:,} live calls in tau2 runs" in README
+
+
 def test_scenario_judge_regression_numbers():
-    sc = json.loads((R / "scenarios_summary.json").read_text())
+    sc = j("scenarios_summary.json")
     for run in ("scen_baseline_20", "scen_v1_20", "scen_v2_20", "scen_v3_20"):
         a = sc[run]["all"]
         assert f"| {run} | {pct(a['deterministic_pass']['rate'])} | {pct(a['judge_pass']['rate'])} |" in README, run
-    j = json.loads((R / "judge_calibration.json").read_text())
-    k = j["pairs"]["judge_vs_grader_a"]
+    h = sc["holdout_v1_vs_v3_judge"]
+    assert f"(n={h['n']}), v1 -> v3: {h['v1_pass']} -> {h['v3_pass']} judge\npasses, {h['improved']} better, " \
+           f"{h['worsened']} worse, exact McNemar p = {h['exact_mcnemar_p_two_sided']}" in README
+    jc = j("judge_calibration.json")
+    k = jc["pairs"]["judge_vs_grader_a"]
     assert f"kappa {k['kappa']:.2f}" in README and f"{pct(k['agreement'])} agreement" in README
     for v in ("v1", "v2", "v3"):
-        rep = json.loads((R / "regression" / f"report_{v}.json").read_text())
+        rep = j(f"regression/report_{v}.json")
         assert f"{v}: {rep['service_pass_rate']:.2f}" in README, v
+    reg = j("regression/summary.json")
+    draws = ", ".join(f"{reg[v]['service_draws_pass'] / reg[v]['service_draws']:.2f}"
+                      for v in ("v1", "v2", "v3", "broken"))
+    assert f"per draw {draws}" in " ".join(README.split())  # line breaks in the prose do not matter
+
+
+def test_named_tests_exist():
+    """The guarantees table names tests; each must exist (a renamed or deleted test breaks the README)."""
+    import re
+
+    names = set(re.findall(r"`(test_[a-z0-9_]+)`", README))
+    src = "".join(p.read_text() for p in (ROOT / "tests").rglob("test_*.py"))
+    missing = [n for n in names if f"def {n}(" not in src]
+    assert names and not missing, missing

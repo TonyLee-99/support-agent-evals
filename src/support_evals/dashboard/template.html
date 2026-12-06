@@ -56,7 +56,7 @@ if (t && D.power && D.round3) {
     <tr><th>round</th><th>question</th><th class="n">paired pass^1 diff [95% CI]</th><th>reading</th></tr>
     <tr><td>pilot, 10 test tasks x 2</td><td>policy agent vs tau2 default</td><td class="n">${sgn(pw.pilot_test10.diff, 0)} [${sgn(pw.pilot_test10.ci95[0], 0)}, ${sgn(pw.pilot_test10.ci95[1], 0)}]</td><td>sign test p = ${pw.pilot_test10.sign_test_p_two_sided}; A/A noise up to ${(100 * pw.aa_summary.max_abs_diff_full).toFixed(1)} pts. Retracted.</td></tr>
     <tr><td>round 2, 40 test tasks x 3</td><td>same</td><td class="n">${sgn(c.diff)} [${sgn(c.ci95[0])}, ${sgn(c.ci95[1])}]</td><td>no lift; MDE ${(100 * pw.round2_test_40x3.mde_80).toFixed(1)} pts at 80% power</td></tr>
-    <tr><td>round 3, $0 dev gate</td><td>native-tool policy agent</td><td class="n">${sgn(g["paired_pass^1"].diff)} [${sgn(g["paired_pass^1"].ci95[0])}, ${sgn(g["paired_pass^1"].ci95[1])}]</td><td>${g.verdict}: no API test run</td></tr>
+    <tr><td>round 3, $0 dev gate</td><td>revised policy agent (dev, CLI)</td><td class="n">${sgn(g["paired_pass^1"].diff)} [${sgn(g["paired_pass^1"].ci95[0])}, ${sgn(g["paired_pass^1"].ci95[1])}]</td><td>${g.verdict}: no API test run</td></tr>
     <tr><td>round 4 (preregistered)</td><td>positive control; code-level write guard</td><td class="n">${r4s.join(" / ")}</td><td>MDE ${(100 * pw.E1_design.mde_80).toFixed(0)} pts each</td></tr>
     </table><div class="note">Simulated customers (tau2's LLM user simulator). Every number is read from results/*.json at build time.</div>`);
 }
