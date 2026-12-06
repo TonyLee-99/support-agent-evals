@@ -6,7 +6,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from support_evals.bench.metrics import bootstrap_ci, load_sims, paired, pass_hat_k_task, successes_by_task, summarize
+from support_evals.bench.metrics import (
+    bootstrap_ci,
+    load_sims,
+    paired,
+    pass_hat_k_task,
+    successes_by_task,
+    summarize,
+)
 from support_evals.report import is_infra_error
 
 ROOT = Path(__file__).resolve().parents[1]
