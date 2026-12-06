@@ -47,6 +47,7 @@ class AnthropicClient:
         self.cap = cap
         self.transport = transport
         self.live_calls = 0
+        self._settled: set[str] = set()  # reservations already closed by a recorded call
 
     def _http(self) -> httpx.Client:
         key = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -64,15 +65,25 @@ class AnthropicClient:
             return LLMResponse.from_dict(hit, cached=True)
         if self.strict_replay:
             raise ReplayMiss(f"{self.model}: key {key[:12]} not cached (tag={tag})")
+        sys_text = system + (RESPOND_HINT if schema is not None else "")
+        est = budget.max_cost_usd(self.model, len(sys_text) + len(prompt) + len(json.dumps(schema or {})),
+                                  self.max_tokens)
         try:
-            budget.check(self.ledger_path, self.cap)
+            reservation = (budget.reserve(est, self.ledger_path, self.cap), est)
         except budget.BudgetExceeded:
             if self.fallback is None:
                 raise
             fb = self.fallback.complete(system, prompt, schema=schema, sample=sample, tag=tag)
             fb.meta = {**fb.meta, "fallback_from": "anthropic"}
             return fb
-        sys_text = system + (RESPOND_HINT if schema is not None else "")
+        try:
+            return self._call(key, sys_text, prompt, schema, tag, reservation)
+        finally:
+            if reservation[0] not in self._settled:
+                budget.release(reservation, self.ledger_path)
+
+    def _call(self, key: str, sys_text: str, prompt: str, schema: dict[str, Any] | None, tag: str,
+              reservation: tuple[str, float]) -> LLMResponse:
         body: dict[str, Any] = {
             "model": self.model, "max_tokens": self.max_tokens,
             "system": [{"type": "text", "text": sys_text, "cache_control": {"type": "ephemeral"}}],
@@ -100,7 +111,8 @@ class AnthropicClient:
                 raise LLMError(f"anthropic HTTP {r.status_code}: {r.text[:300]}")
             data = r.json()
             u = data.get("usage", {})
-            usd = budget.record(self.model, u, self.ledger_path)
+            usd = budget.record(self.model, u, self.ledger_path, reservation=reservation)
+            self._settled.add(reservation[0])
             self.live_calls += 1
             text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
             structured = next((b["input"] for b in data.get("content", [])

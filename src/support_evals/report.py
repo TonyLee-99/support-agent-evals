@@ -232,15 +232,17 @@ def ledger() -> None:
     The subscription CLI is not billed; its live calls are counted from the tau2 run metadata."""
     import gzip
 
-    from support_evals.llm.budget import CAP_USD, LEDGER, PROJECT
+    from support_evals.llm.budget import CAP_USD, LEDGER, PROJECT, is_call
 
     log = R / "ledger" / "anthropic_api_calls.jsonl.gz"
     if LEDGER.exists():  # refresh the committed copy from the machine ledger (this project's rows only)
         rows = [json.loads(x) for x in LEDGER.read_text().splitlines() if x.strip()]
         rows = [r for r in rows if r.get("project") == PROJECT]
-        log.parent.mkdir(parents=True, exist_ok=True)
-        with gzip.open(log, "wt") as fh:
-            fh.writelines(json.dumps(r, sort_keys=True) + "\n" for r in rows)
+        text = "".join(json.dumps(r, sort_keys=True) + "\n" for r in rows)
+        if not log.exists() or gzip.open(log, "rt").read() != text:  # rewrite only on change (no gzip-mtime churn)
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with open(log, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
+                gz.write(text.encode())
     rows = [json.loads(x) for x in gzip.open(log, "rt")]
     cli_calls, cli_runs = 0, 0
     api_runs = []
@@ -253,8 +255,9 @@ def ledger() -> None:
             cli_runs += 1
         else:
             api_runs.append(meta["run_id"])
-    out = {"anthropic_api": {"calls": len(rows), "usd": round(sum(r["usd"] for r in rows), 4), "cap_usd": CAP_USD,
+    out = {"anthropic_api": {"calls": sum(is_call(r) for r in rows), "usd": round(sum(r["usd"] for r in rows), 4), "cap_usd": CAP_USD,
                              "first": rows[0]["ts"] if rows else None, "last": rows[-1]["ts"] if rows else None,
+                             # usd sums every row: open reservations count as spent (fail closed)
                              "source": "results/ledger/anthropic_api_calls.jsonl.gz (tokens and list price per call)",
                              "tau2_api_runs": api_runs},
            "claude_cli_subscription": {"tau2_runs": cli_runs, "tau2_live_calls": cli_calls,
