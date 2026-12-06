@@ -101,33 +101,46 @@ def call(model: str, body: dict[str, Any], sample: Any, role: str) -> dict[str, 
         return hit
     if os.environ.get("SE_LLM_BACKEND") == "replay":
         raise ReplayMiss(f"native replay miss {key[:12]}")
-    budget.check()
+    # same protocol as the wrapper backend: reserve the worst-case cost under the ledger lock before the request,
+    # settle with the real usage after it, give the reservation back if the request never succeeded
+    est = budget.max_cost_usd(model, len(json.dumps(body)), int(body.get("max_tokens") or 8000))
+    reservation = (budget.reserve(est), est)
+    settled = False
     hdr = {"x-api-key": os.environ.get("ANTHROPIC_API_KEY", ""), "anthropic-version": "2023-06-01",
            "content-type": "application/json"}
     last = ""
-    for attempt in range(4):
-        t0 = time.time()
-        try:
-            with httpx.Client(timeout=180.0, headers=hdr) as h:
-                r = h.post(API_URL, json=body)
-        except httpx.HTTPError as e:
-            last = type(e).__name__
-            time.sleep(2 ** attempt + random.random())
-            continue
-        if r.status_code in (429, 500, 502, 503, 529):
-            last = f"HTTP {r.status_code}"
-            time.sleep(min(30, 2 ** attempt * 2) + random.random())
-            continue
-        if r.status_code != 200:
-            raise LLMError(f"anthropic HTTP {r.status_code}: {r.text[:300]}")
-        data = r.json()
-        usd = budget.record(model, data.get("usage", {}))
-        resp = {"content": data.get("content", []), "stop_reason": data.get("stop_reason"),
-                "usage": data.get("usage", {}), "cost_usd": round(usd, 8), "latency_s": round(time.time() - t0, 3)}
-        _cache.put(key, resp, meta={"tag": f"tau2native:{role}", "backend": "anthropic_native"})
-        bump(f"{role}:live")
-        return resp
-    raise LLMError(f"anthropic native failed: {last}")
+    try:
+        for attempt in range(4):
+            t0 = time.time()
+            try:
+                r = _post(body, hdr)
+            except httpx.HTTPError as e:
+                last = type(e).__name__
+                time.sleep(2 ** attempt + random.random())
+                continue
+            if r.status_code in (429, 500, 502, 503, 529):
+                last = f"HTTP {r.status_code}"
+                time.sleep(min(30, 2 ** attempt * 2) + random.random())
+                continue
+            if r.status_code != 200:
+                raise LLMError(f"anthropic HTTP {r.status_code}: {r.text[:300]}")
+            data = r.json()
+            usd = budget.record(model, data.get("usage", {}), reservation=reservation)
+            settled = True
+            resp = {"content": data.get("content", []), "stop_reason": data.get("stop_reason"),
+                    "usage": data.get("usage", {}), "cost_usd": round(usd, 8), "latency_s": round(time.time() - t0, 3)}
+            _cache.put(key, resp, meta={"tag": f"tau2native:{role}", "backend": "anthropic_native"})
+            bump(f"{role}:live")
+            return resp
+        raise LLMError(f"anthropic native failed: {last}")
+    finally:
+        if not settled:
+            budget.release(reservation)
+
+
+def _post(body: dict[str, Any], hdr: dict[str, str]) -> httpx.Response:
+    with httpx.Client(timeout=180.0, headers=hdr) as h:
+        return h.post(API_URL, json=body)
 
 
 class ClaudeNativeProvider(CustomLLM):
