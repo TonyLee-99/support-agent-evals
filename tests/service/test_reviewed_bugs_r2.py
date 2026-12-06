@@ -389,3 +389,26 @@ def test_confirm_and_decline_are_rate_limited(monkeypatch, store, llm):
     r = c.post(f"/v1/conversations/{cid}/actions/{card['action_id']}/confirm", headers={**hdr, "Idempotency-Key": "k"})
     assert r.status_code == 429 and "Retry-After" in r.headers
     assert len(store.refunds()) == 0 and len(llm.prompts) == n  # refused before anything executes
+
+
+# --- r3 codex: the seal covered the payload only, so a signed payload could be moved to another card ---------------
+def test_seal_swap_between_cards_rejected(tools, store):
+    from support_evals.service.tools import Conflict, Session
+
+    from .conftest import A_ITEM2
+    s = Session(principal=A, conversation_id="conv_seal")
+    big = tools.propose(s, "return_delivered_order_items",
+                        {"order_id": A_DELIVERED, "item_ids": [A_ITEM], "payment_method_id": A_PM})
+    small = tools.propose(s, "return_delivered_order_items",
+                          {"order_id": A_DELIVERED, "item_ids": [A_ITEM2], "payment_method_id": A_PM})
+    c = store.conn()
+    other = c.execute("SELECT payload, payload_hash FROM pending_actions WHERE action_id=?",
+                      (small["action_id"],)).fetchone()
+    c.execute("UPDATE pending_actions SET payload=?, payload_hash=? WHERE action_id=?",
+              (other["payload"], other["payload_hash"], big["action_id"]))
+    with pytest.raises(Conflict):
+        tools.confirm(A, big["action_id"], "k1")
+    c.execute("UPDATE pending_actions SET expires_at=expires_at+86400 WHERE action_id=?", (small["action_id"],))
+    with pytest.raises(Conflict):  # stretching the expiry breaks the seal too
+        tools.confirm(A, small["action_id"], "k2")
+    assert store.refunds() == []

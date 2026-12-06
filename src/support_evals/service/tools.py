@@ -150,6 +150,13 @@ class Tools:
     def seal(self, payload: str) -> str:
         return hmac.new(self.key, payload.encode(), hashlib.sha256).hexdigest()
 
+    def seal_action(self, row: Any) -> str:
+        """HMAC over the whole action, not only its payload: id, conversation, principal, tool, payload, summary and
+        expiry. A valid payload + seal copied from another card no longer verifies."""
+        env = {k: row[k] for k in ("action_id", "conversation_id", "principal", "tool", "payload", "summary",
+                                   "expires_at")}
+        return self.seal(canonical(env))
+
     # --- reads --------------------------------------------------------------------------------------------
     def read(self, s: Session, name: str, args: dict[str, Any]) -> Any:
         if name == "find_user_id_by_email":
@@ -320,9 +327,11 @@ class Tools:
         payload, summary, amount = self.validate_write(s, name, args)
         action_id = self.new_id("act")
         c = self.store.conn()
+        row = {"action_id": action_id, "conversation_id": s.conversation_id, "principal": s.principal, "tool": name,
+               "payload": canonical(payload), "summary": summary, "expires_at": time.time() + ACTION_TTL_S}
         c.execute("INSERT INTO pending_actions VALUES (?,?,?,?,?,?,?,?,?,NULL)",
-                  (action_id, s.conversation_id, s.principal, name, canonical(payload), self.seal(canonical(payload)),
-                   summary, "pending", time.time() + ACTION_TTL_S))
+                  (action_id, s.conversation_id, s.principal, name, row["payload"], self.seal_action(row),
+                   summary, "pending", row["expires_at"]))
         return {"status": "awaiting_customer_confirmation", "action_id": action_id, "summary": summary,
                 "refund_amount": amount}
 
@@ -375,8 +384,8 @@ class Tools:
                 raise Conflict("action expired; propose it again")
             if not self.store.writes_enabled():  # kill switch also stops already-proposed actions
                 raise Conflict("changes are temporarily paused")
-            if not hmac.compare_digest(self.seal(act["payload"]), act["payload_hash"]):
-                raise Conflict("payload changed after proposal")
+            if not hmac.compare_digest(self.seal_action(act), act["payload_hash"]):
+                raise Conflict("action changed after proposal")
             payload = json.loads(act["payload"])
             response = self._execute(c, principal, act["tool"], payload, action_id, act["conversation_id"])
             self.fault("before_commit")
