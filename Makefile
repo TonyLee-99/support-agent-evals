@@ -8,7 +8,7 @@ VERSION ?= v3
 # Round 4 (docs/PREREG_round4.md): claude -p only, at most 2 simulations at a time.
 R4 = SE_MAX_CLAUDE_PROCS=2 uv run python -m support_evals.bench.run --backend claude_cli --workers 1
 
-.PHONY: round4-e1 round4-e3 init check lint types test widget gate verify tau2 dev ablations scenarios flywheel regress dashboard screenshots reproduce
+.PHONY: round4-e1 round4-e3 integrity init check lint types test widget gate verify tau2 dev ablations scenarios flywheel regress dashboard screenshots reproduce
 
 init:
 	./scripts/fetch_tau2.sh
@@ -30,8 +30,13 @@ widget:
 gate:
 	SE_LLM_BACKEND=replay uv run python -m support_evals.flywheel.regress gate --version $(VERSION)
 
+# Committed results must recompute from the committed raw runs, and tau2 must be unmodified.
+integrity:
+	uv run python scripts/check_tau2_pristine.py > /dev/null
+	for a in tau2_test ablations scenarios taxonomy judge; do uv run python scripts/check_results.py $$a > /dev/null || exit 1; done
+
 # Offline: replay backend only, zero live LLM calls.
-check: lint types test widget gate
+check: lint types test widget gate integrity
 
 verify:
 	uv run python scripts/verify_features.py
