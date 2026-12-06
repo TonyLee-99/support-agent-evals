@@ -98,6 +98,8 @@ class ClaudeCLIProvider(CustomLLM):
             totals["cost"] += resp.cost_usd
             bump(f"{role}:calls")
             bump(f"{role}:live" if not resp.cached else f"{role}:cached")
+            if not resp.cached:  # list-price-equivalent cost reported by the backend, in micro-dollars
+                bump(f"{role}:live_list_usd_micro", round(resp.cost_usd * 1e6))
             try:
                 turn = parse(resp.structured, tool_names, salt=f"{trial}|{len(messages)}")
                 if turn.repaired:

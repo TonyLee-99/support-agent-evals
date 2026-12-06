@@ -147,6 +147,12 @@ def main(argv: list[str] | None = None) -> int:
             if (tid, t) not in done]
     meta_path = out_dir / "meta.json"
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+    # A run id is one configuration: resuming it with another agent, model or interface would silently mix arms.
+    want = {"agent": args.agent, "split": args.split, "agent_model": args.model, "user_model": args.user_model,
+            "nl_judge_model": args.judge_model, "interface": args.interface, "max_steps": args.max_steps}
+    clash = {k: (meta[k], v) for k, v in want.items() if k in meta and meta[k] != v}
+    if clash:
+        raise SystemExit(f"{args.run_id} was recorded with a different configuration {clash}; use a new --run-id")
     meta.update({
         "run_id": args.run_id, "agent": args.agent, "split": args.split, "task_ids": ids,
         "trials": sorted({*meta.get("trials", []), *range(args.trial_offset, args.trial_offset + args.trials)}),
@@ -205,7 +211,8 @@ def main(argv: list[str] | None = None) -> int:
     meta.setdefault("errors", []).extend(errors)
     meta_path.write_text(json.dumps(meta, indent=1))
     print(f"done: {n_ok} ok, {len(errors)} errors, usage_limit={stop.is_set()}", flush=True)
-    return 2 if stop.is_set() else 0
+    # non-zero whenever planned simulations are still missing, so scripts never mistake a partial run for a full one
+    return 2 if stop.is_set() else 3 if errors else 0
 
 
 if __name__ == "__main__":
