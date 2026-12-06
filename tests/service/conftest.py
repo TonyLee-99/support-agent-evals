@@ -65,7 +65,7 @@ def tools(store):
 @pytest.fixture
 def llm(monkeypatch):
     s = ScriptedLLM()
-    monkeypatch.setattr(agent_mod, "get_client", lambda model: s)
+    monkeypatch.setattr(agent_mod, "get_client", lambda model, backend=None, **kw: s)
     return s
 
 

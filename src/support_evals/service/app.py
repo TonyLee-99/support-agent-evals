@@ -24,13 +24,14 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from support_evals.service.agent import VERSIONS, Busy, Engine
+from support_evals.service.agent import VERSIONS, Busy, Engine, Limited
 from support_evals.service.config import Config, load_config
+from support_evals.service.limits import RateLimiter
 from support_evals.service.otel import to_otlp
 from support_evals.service.store import Store, load_seed
 from support_evals.service.tools import Conflict, Forbidden
@@ -97,7 +98,8 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
         app.add_middleware(CORSMiddleware, allow_origins=list(cfg.cors_origins), allow_methods=["GET", "POST"],
                            allow_headers=["X-Session-Token", "X-Guest-Token", "Idempotency-Key", "Content-Type"])
     st = store or Store(cfg.db_path, seed=load_seed())
-    eng = engine or Engine(st)
+    eng = engine or Engine(st, config=cfg)
+    limiter = RateLimiter(cfg.rate_per_min, cfg.rate_burst)
     if cfg.agent_version not in VERSIONS:
         raise ValueError(f"SE_AGENT_VERSION {cfg.agent_version!r} is not a registered agent version")
 
@@ -106,6 +108,16 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
         if who is not None and who.startswith("guest:"):
             raise HTTPException(401, "invalid session token")
         return who
+
+    def client_key(request: Request, who: str | None) -> str:
+        return who or f"ip:{request.client.host if request.client else 'unknown'}"
+
+    def rate_limit(request: Request, who: str | None) -> str:
+        key = client_key(request, who)
+        wait = limiter.take(key)
+        if wait > 0:  # refused before any model call or database write
+            raise HTTPException(429, "too many requests; slow down", headers={"Retry-After": str(int(wait) + 1)})
+        return key
 
     def ops(x_ops_token: str | None = Header(default=None)) -> None:
         if not x_ops_token or not hmac.compare_digest(x_ops_token, cfg.ops_token):
@@ -138,18 +150,23 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
     def readyz() -> dict[str, Any]:
         checks = {"database": True, "schema": True, "llm_backend": True}
         try:
-            st.conn().execute("SELECT turn_lock FROM conversations LIMIT 1")
+            st.conn().execute("SELECT turn_lock, turn_lock_owner, client_key FROM conversations LIMIT 1")
         except Exception:
             checks["schema"] = False
-        if cfg.llm_backend == "anthropic":
-            checks["llm_backend"] = bool(os.environ.get("ANTHROPIC_API_KEY"))
-        elif cfg.llm_backend == "claude_cli":
-            checks["llm_backend"] = shutil.which("claude") is not None
-        ready = all(checks.values())
-        if not ready:
-            raise HTTPException(503, {"ready": False, **checks})
-        return {"ready": True, **checks, "llm": cfg.llm_backend, "agent_version": cfg.agent_version,
-                "writes_enabled": st.writes_enabled()}
+        # report the client the engine really uses, not the config string (they once disagreed)
+        try:
+            served = getattr(eng.client(), "backend", "unknown")
+        except Exception:
+            served = "unavailable"
+        checks["llm_backend"] = served == cfg.llm_backend
+        if served == "anthropic":
+            checks["llm_backend"] = checks["llm_backend"] and bool(os.environ.get("ANTHROPIC_API_KEY"))
+        elif served == "claude_cli":
+            checks["llm_backend"] = checks["llm_backend"] and shutil.which("claude") is not None
+        body = {**checks, "llm": served, "agent_version": cfg.agent_version, "writes_enabled": st.writes_enabled()}
+        if not all(checks.values()):
+            raise HTTPException(503, {"ready": False, **body})
+        return {"ready": True, **body}
 
     @app.post("/v1/demo/login")
     def demo_login(body: Login) -> dict[str, str]:
@@ -164,9 +181,10 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
         return [m for m in eng.messages(cid) if m["role"] in ("user", "assistant") and m.get("content")]
 
     @app.post("/v1/conversations")
-    def new_conversation(body: NewConversation | None = None,
+    def new_conversation(request: Request, body: NewConversation | None = None,
                          who: str | None = Depends(principal)) -> dict[str, Any]:
-        cid = eng.create_conversation(who, cfg.agent_version, sample=uuid.uuid4().hex[:8])
+        key = rate_limit(request, who)
+        cid = eng.create_conversation(who, cfg.agent_version, sample=uuid.uuid4().hex[:8], client_key=key)
         out: dict[str, Any] = {"conversation_id": cid, "messages": visible(cid), "authenticated": who is not None}
         if who is None:
             out["guest_token"] = sign(f"guest:{cid}")  # returned once; required for every later guest request
@@ -179,13 +197,16 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
         return {"conversation_id": cid, "state": conv["state"], "messages": visible(cid)}
 
     @app.post("/v1/conversations/{cid}/messages")
-    def post_message(cid: str, body: UserText, who: str | None = Depends(principal),
+    def post_message(cid: str, body: UserText, request: Request, who: str | None = Depends(principal),
                      x_guest_token: str | None = Header(default=None)) -> dict[str, Any]:
         own(cid, who, x_guest_token)
+        rate_limit(request, who)
         try:
             out = eng.user_message(cid, body.text)
         except Busy as e:
             raise HTTPException(409, str(e)) from None
+        except Limited as e:
+            raise HTTPException(429, str(e), headers={"Retry-After": "3600"}) from None
         return {"replies": out, "state": eng.conversation(cid)["state"]}
 
     def _action(cid: str, action_id: str, confirmed: bool, who: str | None, key: str | None,
@@ -218,7 +239,7 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
     def trace(cid: str, who: str | None = Depends(principal), x_guest_token: str | None = Header(default=None),
               format: str = "summary") -> dict[str, Any]:
         conv = own(cid, who, x_guest_token)
-        if format == "otlp":  # OpenTelemetry (GenAI semantic conventions), for any OTLP backend
+        if format == "otlp":  # stored spans rendered as OTLP/JSON (GenAI semantic conventions); not live export
             return to_otlp(eng.trace(cid), str(conv.get("agent_version", "")))
         return eng.trace(cid)
 

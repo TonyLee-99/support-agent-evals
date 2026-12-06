@@ -12,6 +12,8 @@ import json
 import logging
 import os
 import re
+import secrets
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
@@ -20,7 +22,8 @@ from pathlib import Path
 from typing import Any
 
 from support_evals.bench.emulation import AdapterError, parse, render, tools_schema
-from support_evals.llm import HAIKU, LLMError, get_client
+from support_evals.llm import HAIKU, LLMError, serving_client
+from support_evals.llm import get_client as eval_client
 from support_evals.prompts import PLANNER_INSTRUCTION
 from support_evals.service import guards
 from support_evals.service.store import Store
@@ -42,14 +45,34 @@ POLICY = (Path(__file__).parent / "policy.md").read_text()
 TRANSFER_TEXT = "YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON."
 MAX_INNER_STEPS = 12
 TURN_DEADLINE_S = float(os.environ.get("SE_TURN_DEADLINE_S", "30"))  # whole turn, all LLM steps and retries
-TURN_LOCK_STALE_S = 120.0  # a lock older than this belongs to a crashed worker and may be taken over
+# A lock older than this belongs to a crashed worker and may be taken over. It is never shorter than twice the turn
+# deadline (see Engine.lock_stale_s), and a turn that lost its lock stops at its next step.
+TURN_LOCK_STALE_S = 120.0
 SCHEMA_BY_NAME = {s["function"]["name"]: s for s in SCHEMAS}
 LLM_DOWN_TEXT = "Sorry, I'm having trouble right now. I'm handing this conversation to a human agent."
-_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="llm")
+CAPACITY_TEXT = ("We're answering a lot of customers right now. Please send your message again in a minute; "
+                 "nothing has been changed on your account.")
+TOO_LONG_TEXT = "This conversation has become long, so I'm handing it to a human agent who will continue it."
+
+
+def get_client(model: str, backend: str | None = None, **kw: Any):
+    """Evaluation runs (backend None) use the shared, cached eval client; the service passes its configured backend
+    and gets a serving client (no CLI fallback, deadline-bounded, no disk cache in production)."""
+    if backend is None:
+        return eval_client(model)
+    return serving_client(model, backend, **kw)
+
+
+class _AtCapacity(Exception):
+    pass
 
 
 class Busy(Exception):
     """HTTP 409: another turn of this conversation is still running."""
+
+
+class Limited(Exception):
+    """HTTP 429: this client's model spend for the last 24 h is used up."""
 
 
 _PII_ARGS = {"email", "first_name", "last_name", "zip", "address1", "address2"}
@@ -123,18 +146,43 @@ def parse_handoff_summary(summary: str) -> dict[str, str]:
 
 
 class Engine:
-    def __init__(self, store: Store, model: str = HAIKU, id_seed: str | None = None):
+    def __init__(self, store: Store, model: str = HAIKU, id_seed: str | None = None, config: Any = None):
+        """`config` (service.config.Config) is given by the web app; without it the engine runs as in evaluation
+        and tests (eval client, module defaults, no per-client caps)."""
         self.store = store
         self.new_id = CounterIds(id_seed) if id_seed else random_id
-        self.tools = Tools(store, new_id=self.new_id)
+        self.tools = Tools(store, new_id=self.new_id, key=config.card_seal_key.encode() if config else None)
         self.model = model
+        self.config = config
+        self.backend: str | None = config.llm_backend if config else None
+        self.turn_deadline_s: float | None = config.turn_deadline_s if config else None
+        n = config.llm_concurrency if config else 8
+        # Bounded capacity: at most n model calls in flight. A call abandoned at the deadline keeps its slot until
+        # it really returns (the client's own timeout is the deadline), so the count is true; when no slot is free a
+        # turn fails fast with a "busy, try again" reply instead of queueing behind dead calls.
+        self._pool = ThreadPoolExecutor(max_workers=n, thread_name_prefix="llm")
+        self._slots = threading.BoundedSemaphore(n)
+
+    def deadline_s(self) -> float:
+        return self.turn_deadline_s if self.turn_deadline_s is not None else TURN_DEADLINE_S
+
+    def lock_stale_s(self) -> float:
+        return max(TURN_LOCK_STALE_S, 2 * self.deadline_s())
+
+    def client(self):
+        if self.backend is None:
+            return get_client(self.model)
+        return get_client(self.model, self.backend, timeout_s=self.deadline_s(), cache=bool(self.config.llm_cache))
 
     # --- persistence helpers ------------------------------------------------------------------------------
-    def create_conversation(self, principal: str | None, version: str = "v3", sample: Any = 0) -> str:
+    def create_conversation(self, principal: str | None, version: str = "v3", sample: Any = 0,
+                            client_key: str | None = None) -> str:
+        """`client_key` is who pays for the model calls: the signed-in user, or the guest's IP."""
         cid = self.new_id("conv")
         self.store.conn().execute("INSERT INTO conversations (conversation_id, principal, identified_user, state,"
-                                  " agent_version) VALUES (?,?,?,?,?)",
-                                  (cid, principal, None, "open", f"{version}|{sample}"))
+                                  " agent_version, client_key) VALUES (?,?,?,?,?,?)",
+                                  (cid, principal, None, "open", f"{version}|{sample}",
+                                   client_key or principal or "unknown"))
         # Platform fact, identical for every agent version: who the website says is signed in.
         ctx = (f"Session context: the customer is signed in on the website as user_id {principal} (verified by "
                "login). Tools act only on this account." if principal else
@@ -171,18 +219,36 @@ class Engine:
 
     @contextmanager
     def turn_lock(self, cid: str):
-        """One turn per conversation at a time (double submit, two tabs, client retry): compare-and-set on the
-        conversation row; the loser gets Busy (HTTP 409) instead of interleaving a second LLM loop."""
+        """One turn per conversation at a time (double submit, two tabs, client retry, confirm during a reply):
+        compare-and-set on the conversation row with a random owner token; the loser gets Busy (HTTP 409). Only the
+        owner releases, and a turn whose stale lock was taken over stops at its next step (`owns`)."""
         now = time.time()
+        token = secrets.token_hex(8)
         cur = self.store.conn().execute(
-            "UPDATE conversations SET turn_lock=? WHERE conversation_id=? AND (turn_lock IS NULL OR turn_lock < ?)",
-            (now, cid, now - TURN_LOCK_STALE_S))
+            "UPDATE conversations SET turn_lock=?, turn_lock_owner=? WHERE conversation_id=? "
+            "AND (turn_lock IS NULL OR turn_lock < ?)", (now, token, cid, now - self.lock_stale_s()))
         if cur.rowcount != 1:
             raise Busy("another message in this conversation is still being answered")
         try:
-            yield
+            yield token
         finally:
-            self.store.conn().execute("UPDATE conversations SET turn_lock=NULL WHERE conversation_id=?", (cid,))
+            self.store.conn().execute("UPDATE conversations SET turn_lock=NULL, turn_lock_owner=NULL "
+                                      "WHERE conversation_id=? AND turn_lock_owner=?", (cid, token))
+
+    def owns(self, cid: str, token: str | None) -> bool:
+        if token is None:
+            return True
+        r = self.store.conn().execute("SELECT turn_lock_owner FROM conversations WHERE conversation_id=?",
+                                      (cid,)).fetchone()
+        return bool(r) and r["turn_lock_owner"] == token
+
+    def client_spend_24h(self, client_key: str) -> float:
+        since = (time.time() - 86400) * 1e9
+        r = self.store.conn().execute(
+            "SELECT COALESCE(SUM(json_extract(s.doc, '$.cost_usd')), 0) AS usd FROM spans s JOIN conversations c "
+            "ON c.conversation_id = s.conversation_id WHERE c.client_key=? AND s.kind='llm' "
+            "AND json_extract(s.doc, '$.end_ns') > ?", (client_key, since)).fetchone()
+        return float(r["usd"] or 0.0)
 
     def _session(self, cid: str) -> Session:
         conv = self.conversation(cid)
@@ -200,13 +266,25 @@ class Engine:
 
     # --- public operations --------------------------------------------------------------------------------
     def user_message(self, cid: str, text: str) -> list[dict[str, Any]]:
-        with self.turn_lock(cid):
-            return self._user_message(cid, text)
+        with self.turn_lock(cid) as token:
+            return self._user_message(cid, text, token)
 
-    def _user_message(self, cid: str, text: str) -> list[dict[str, Any]]:
+    def _check_limits(self, conv: dict[str, Any]) -> None:
+        if self.config is None:
+            return
+        if self.client_spend_24h(conv["client_key"]) >= self.config.daily_usd_per_client:
+            raise Limited("model spend limit for this client reached; try again later")
+
+    def _user_message(self, cid: str, text: str, token: str | None = None) -> list[dict[str, Any]]:
         conv = self.conversation(cid)
         if conv["state"] == "handed_off":
             return [{"role": "assistant", "content": "A human agent will continue this conversation shortly."}]
+        self._check_limits(conv)  # before anything is written: a refused message leaves no trace in the transcript
+        if self.config is not None and self._turn_no(cid) >= self.config.max_turns_per_conversation:
+            self._handoff(cid, {"reason": "conversation_too_long"})
+            msg = {"role": "assistant", "content": TOO_LONG_TEXT}
+            self._append(cid, msg)
+            return [msg]
         self._append(cid, {"role": "user", "content": text})
         turn = self._turn_no(cid)
         t0 = time.perf_counter()
@@ -214,13 +292,19 @@ class Engine:
         self._span(cid, turn, "guard", "injection_user_text", (time.perf_counter() - t0) * 1000, **g.to_dict())
         if g.flagged:
             self._append(cid, {"role": "system", "content": guards.USER_NOTE.format(hits=", ".join(g.hits))})
-        return self._run(cid, turn)
+        return self._run(cid, turn, token)
 
     def action_event(self, cid: str, action_id: str, confirmed: bool,
                      idem_key: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         """Returns (action result, assistant replies). The result is committed before any LLM call and returned
         on its own, so a model failure after a refund never hides whether the refund happened; an idempotent
-        replay returns the stored result again."""
+        replay returns the stored result again. The whole event holds the conversation's turn lock, so a confirm
+        that arrives while a reply is being written gets 409 *before* anything is executed."""
+        with self.turn_lock(cid) as token:
+            return self._action_event(cid, action_id, confirmed, idem_key, token)
+
+    def _action_event(self, cid: str, action_id: str, confirmed: bool, idem_key: str,
+                      token: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         s = self._session(cid)
         turn = self._turn_no(cid)
         t0 = time.perf_counter()
@@ -249,20 +333,54 @@ class Engine:
                                                    "review it and continue this conversation."}
             self._append(cid, msg)
             return res, [msg]
-        with self.turn_lock(cid):
-            return res, self._run(cid, turn)
+        return res, self._run(cid, turn, token)
 
     # --- loop ---------------------------------------------------------------------------------------------
-    def _run(self, cid: str, turn: int) -> list[dict[str, Any]]:
+    def _fail(self, cid: str, turn: int, step: int, t0: float, reason: str, detail: str,
+              out: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The customer always gets an answer: a failed or slow model hands the conversation to a human."""
+        self._span(cid, turn, "llm", "agent_step", (time.perf_counter() - t0) * 1000, step=step, ok=False,
+                   error=reason, detail=detail[:200])
+        log.warning(json.dumps({"event": "llm_failure", "conversation_id": cid, "reason": reason}))
+        self._handoff(cid, {"reason": reason})
+        msg = {"role": "assistant", "content": LLM_DOWN_TEXT}
+        self._append(cid, msg)
+        return [*out, msg]
+
+    def _call(self, llm: Any, remaining: float, *args: Any, **kw: Any) -> Any:
+        if not self._slots.acquire(blocking=False):
+            raise _AtCapacity()
+        try:
+            fut = self._pool.submit(llm.complete, *args, **kw)
+        except Exception:
+            self._slots.release()
+            raise
+        fut.add_done_callback(lambda _f: self._slots.release())  # the slot frees when the call really ends
+        return fut.result(timeout=remaining)
+
+    def _run(self, cid: str, turn: int, token: str | None = None) -> list[dict[str, Any]]:
         conv = self.conversation(cid)
         version, _, sample = conv["agent_version"].partition("|")
         system = system_prompt(version)
-        llm = get_client(self.model)
         out: list[dict[str, Any]] = []
-        deadline = time.monotonic() + TURN_DEADLINE_S
+        t0 = time.perf_counter()
+        try:
+            llm = self.client()
+        except Exception as e:  # misconfigured backend: same safe path as an outage
+            return self._fail(cid, turn, 0, t0, "llm_unavailable", f"{type(e).__name__}: {e}", out)
+        deadline = time.monotonic() + self.deadline_s()
         for step in range(MAX_INNER_STEPS):
+            if not self.owns(cid, token):  # our stale lock was taken over: stop, the new owner answers
+                log.warning(json.dumps({"event": "turn_lock_lost", "conversation_id": cid, "turn": turn}))
+                return out
             msgs = [{"role": "system", "content": system}, *self.messages(cid)]
-            sys_text, prompt = render(msgs, SCHEMAS, native_tools_note=VERSIONS[version].get("interface_fix", False))
+            try:
+                sys_text, prompt = render(msgs, SCHEMAS,
+                                          native_tools_note=VERSIONS[version].get("interface_fix", False))
+            except Exception as e:
+                log.exception("rendering the transcript failed in conversation %s", cid)
+                return self._fail(cid, turn, step, time.perf_counter(), "llm_internal_error",
+                                  f"{type(e).__name__}: {e}", out)
             parsed = None
             for attempt in range(3):
                 t0 = time.perf_counter()
@@ -270,20 +388,23 @@ class Engine:
                 try:
                     if remaining <= 0:
                         raise FutureTimeout()
-                    fut = _pool.submit(llm.complete, sys_text, prompt, schema=tools_schema(TOOL_NAMES),
-                                       sample=f"{sample}" if attempt == 0 else f"{sample}:retry{attempt}",
-                                       tag=f"service:{version}")
-                    resp = fut.result(timeout=remaining)
-                except (FutureTimeout, LLMError) as e:
-                    # the customer always gets an answer: a failed or slow model hands the conversation to a human
-                    reason = "llm_timeout" if isinstance(e, FutureTimeout) else "llm_unavailable"
-                    self._span(cid, turn, "llm", "agent_step", (time.perf_counter() - t0) * 1000, step=step,
-                               ok=False, error=reason, detail=str(e)[:200])
-                    log.warning(json.dumps({"event": "llm_failure", "conversation_id": cid, "reason": reason}))
-                    self._handoff(cid, {"reason": reason})
-                    msg = {"role": "assistant", "content": LLM_DOWN_TEXT}
+                    resp = self._call(llm, remaining, sys_text, prompt, schema=tools_schema(TOOL_NAMES),
+                                      sample=f"{sample}" if attempt == 0 else f"{sample}:retry{attempt}",
+                                      tag=f"service:{version}")
+                except _AtCapacity:
+                    # our own capacity, not the customer's problem and not a human's: no handoff, try again soon
+                    self._span(cid, turn, "llm", "agent_step", 0.0, step=step, ok=False, error="capacity")
+                    log.warning(json.dumps({"event": "llm_capacity", "conversation_id": cid}))
+                    msg = {"role": "assistant", "content": CAPACITY_TEXT}
                     self._append(cid, msg)
                     return [*out, msg]
+                except FutureTimeout as e:
+                    return self._fail(cid, turn, step, t0, "llm_timeout", str(e), out)
+                except LLMError as e:
+                    return self._fail(cid, turn, step, t0, "llm_unavailable", str(e), out)
+                except Exception as e:  # a bug in the client or the adapter: same safe path, distinct reason
+                    log.exception("model call failed in conversation %s", cid)
+                    return self._fail(cid, turn, step, t0, "llm_internal_error", f"{type(e).__name__}: {e}", out)
                 self._span(cid, turn, "llm", "agent_step", (time.perf_counter() - t0) * 1000,
                            model_latency_ms=resp.latency_s * 1000, input_tokens=resp.input_tokens,
                            output_tokens=resp.output_tokens, cost_usd=resp.cost_usd, cached=resp.cached, step=step,

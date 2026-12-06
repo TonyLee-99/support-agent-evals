@@ -85,3 +85,13 @@ class DiskCache:
             for line in f.read_text().splitlines():
                 if line.strip():
                     yield json.loads(line)
+
+
+class NullCache:
+    """No persistence: the serving path in production does not keep customer prompts or replies on disk."""
+
+    def get(self, key: str) -> dict[str, Any] | None:
+        return None
+
+    def put(self, key: str, response: dict[str, Any], meta: dict[str, Any] | None = None) -> None:
+        return None

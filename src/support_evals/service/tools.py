@@ -21,7 +21,6 @@ import hashlib
 import hmac
 import json
 import operator
-import os
 import time
 import uuid
 from collections.abc import Callable
@@ -142,7 +141,11 @@ class Tools:
         self.store = store
         self.fault = fault or (lambda point: None)  # test hook: raise at a named point to simulate a crash
         self.new_id = new_id
-        self.key = key or os.environ.get("SE_SESSION_SECRET", "dev-only-secret-change-me").encode()
+        if key is None:  # tests and scripts: the same demo default the service config uses
+            from support_evals.service.config import load_config
+
+            key = load_config(validate=False).card_seal_key.encode()
+        self.key = key
 
     def seal(self, payload: str) -> str:
         return hmac.new(self.key, payload.encode(), hashlib.sha256).hexdigest()

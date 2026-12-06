@@ -8,7 +8,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from support_evals.llm.base import LLMError
-from support_evals.service import agent as agent_mod
 from support_evals.service.agent import LLM_DOWN_TEXT, Busy, Engine
 from support_evals.service.app import create_app, sign
 from support_evals.service.config import ConfigError, load_config
@@ -147,7 +146,7 @@ def test_llm_error_hands_off(client, hdr, llm, store):
 
 
 def test_turn_deadline(client, hdr, llm, monkeypatch):
-    monkeypatch.setattr(agent_mod, "TURN_DEADLINE_S", 0.3)
+    monkeypatch.setattr(client.app.state.engine, "turn_deadline_s", 0.3)  # SE_TURN_DEADLINE_S=0.3
     cid = new_conv(client, hdr)
 
     def stuck(prompt):
@@ -236,7 +235,7 @@ def test_confirm_result_survives_llm_failure(client, hdr, llm, store):
 
 def test_prod_refuses_default_secrets(monkeypatch, store):
     monkeypatch.delenv("SE_ENV")
-    for k in ("SE_SESSION_SECRET", "SE_OPS_TOKEN", "SE_DEMO_LOGIN"):
+    for k in ("SE_SESSION_SECRET", "SE_OPS_TOKEN", "SE_DEMO_LOGIN", "SE_CARD_SEAL_KEY", "SE_LLM_CACHE"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("SE_LLM_BACKEND", "anthropic")
     with pytest.raises(ConfigError, match="SE_SESSION_SECRET"):
@@ -247,10 +246,23 @@ def test_prod_refuses_default_secrets(monkeypatch, store):
         create_app(store=store)
     monkeypatch.setenv("SE_SESSION_SECRET", "x" * 40)
     monkeypatch.setenv("SE_OPS_TOKEN", "y" * 20)
+    with pytest.raises(ConfigError, match="SE_CARD_SEAL_KEY"):  # card seals need their own key
+        create_app(store=store)
+    monkeypatch.setenv("SE_CARD_SEAL_KEY", "x" * 40)  # same as the session secret: refused
+    with pytest.raises(ConfigError, match="SE_CARD_SEAL_KEY"):
+        create_app(store=store)
+    monkeypatch.setenv("SE_CARD_SEAL_KEY", "z" * 40)
     monkeypatch.setenv("SE_DEMO_LOGIN", "1")
     with pytest.raises(ConfigError, match="DEMO_LOGIN"):
         create_app(store=store)
     monkeypatch.delenv("SE_DEMO_LOGIN")
+    monkeypatch.setenv("SE_LLM_CACHE", "1")
+    with pytest.raises(ConfigError, match="SE_LLM_CACHE"):  # customer prompts on disk
+        create_app(store=store)
+    monkeypatch.delenv("SE_LLM_CACHE")
+    monkeypatch.setenv("SE_LLM_BACKEND", "replay")
+    with pytest.raises(ConfigError, match="replay"):
+        create_app(store=store)
     monkeypatch.setenv("SE_LLM_BACKEND", "claude_cli")
     with pytest.raises(ConfigError, match="claude_cli"):
         create_app(store=store)
@@ -322,9 +334,19 @@ def test_payload_tamper_detected(tools, store):
     assert store.refunds() == []
 
 
-def test_readyz_reports_dependencies(client):
-    r = client.get("/readyz")
+def test_readyz_reports_dependencies(monkeypatch, store):
+    """Real client wiring (no scripted model): readyz names the client the engine actually built."""
+    monkeypatch.setenv("SE_LLM_BACKEND", "replay")
+    r = TestClient(create_app(store=store)).get("/readyz")
     assert r.status_code == 200 and r.json()["ready"] and r.json()["agent_version"] == "v3"
+    assert r.json()["llm"] == "replay"
+
+
+def test_readyz_fails_when_served_backend_differs_from_config(client):
+    """The scripted test model is not the configured backend; readiness must say so instead of trusting config."""
+    r = client.get("/readyz")
+    assert r.status_code == 503 and r.json()["detail"]["llm"] == "scripted"
+    assert r.json()["detail"]["llm_backend"] is False
 
 
 def test_new_conversation_hides_internal_messages(client, hdr):

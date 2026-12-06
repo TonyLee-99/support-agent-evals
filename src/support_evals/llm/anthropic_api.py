@@ -35,7 +35,8 @@ class AnthropicClient:
 
     def __init__(self, model: str = "claude-haiku-5-5", cache: DiskCache | None = None,
                  transport: httpx.BaseTransport | None = None, max_tokens: int = 8000, strict_replay: bool = False,
-                 fallback: LLMClient | None = None, ledger_path=None, cap: float | None = None):
+                 fallback: LLMClient | None = None, ledger_path=None, cap: float | None = None,
+                 timeout_s: float = 180.0, attempts: int = 4):
         if model not in budget.PRICES:
             raise ValueError(f"API backend is limited to {sorted(budget.PRICES)}; got {model}")
         self.model = model
@@ -46,6 +47,8 @@ class AnthropicClient:
         self.ledger_path = ledger_path
         self.cap = cap
         self.transport = transport
+        self.timeout_s = timeout_s
+        self.attempts = attempts
         self.live_calls = 0
         self._settled: set[str] = set()  # reservations already closed by a recorded call
 
@@ -53,7 +56,7 @@ class AnthropicClient:
         key = os.environ.get("ANTHROPIC_API_KEY", "")
         if not key:
             raise LLMError("ANTHROPIC_API_KEY not set")
-        return httpx.Client(transport=self.transport, timeout=180.0, headers={
+        return httpx.Client(transport=self.transport, timeout=self.timeout_s, headers={
             "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
 
     def complete(self, system: str, prompt: str, *, schema: dict[str, Any] | None = None, sample: Any = 0,
@@ -93,7 +96,7 @@ class AnthropicClient:
             body["tools"] = [{"name": "respond", "description": "Send your reply.", "input_schema": schema}]
             body["tool_choice"] = {"type": "auto"}
         last = ""
-        for attempt in range(4):
+        for attempt in range(self.attempts):
             t0 = time.time()
             try:
                 with self._http() as http:

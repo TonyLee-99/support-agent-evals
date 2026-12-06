@@ -41,4 +41,24 @@ def get_client(model: str = HAIKU, backend: str | None = None) -> LLMClient:
     return _clients[k]
 
 
-__all__ = ["LLMClient", "LLMError", "LLMResponse", "ReplayMiss", "DiskCache", "get_client", "HAIKU", "SONNET"]
+def serving_client(model: str, backend: str, *, timeout_s: float, cache: bool) -> LLMClient:
+    """The client the chat service uses. Unlike `get_client` (evaluation runs): the backend comes from the validated
+    service config, never from an env default; there is no silent fallback to the subscription CLI when the API
+    budget is reached (the call fails, the turn hands off); each call is bounded by the turn deadline so an abandoned
+    call frees its worker; and with `cache=False` prompts and replies are not written to disk."""
+    from support_evals.llm.cache import NullCache
+
+    store: DiskCache | NullCache = DiskCache() if cache else NullCache()
+    if backend == "anthropic":
+        from support_evals.llm.anthropic_api import AnthropicClient
+        return AnthropicClient(model, store, fallback=None, timeout_s=timeout_s, attempts=2)  # type: ignore[arg-type]
+    if backend == "replay":
+        from support_evals.llm.replay import ReplayClient
+        return ReplayClient(model, store)  # type: ignore[arg-type]
+    if backend == "claude_cli":  # demo mode only (config refuses it otherwise)
+        from support_evals.llm.claude_cli import ClaudeCLIClient
+        return ClaudeCLIClient(model, timeout_s=timeout_s, max_retries=0, cache=store)  # type: ignore[arg-type]
+    raise ValueError(f"unknown service LLM backend {backend!r}")
+
+
+__all__ = ["LLMClient", "LLMError", "LLMResponse", "ReplayMiss", "DiskCache", "get_client", "serving_client", "HAIKU", "SONNET"]

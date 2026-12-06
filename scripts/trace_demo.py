@@ -52,7 +52,7 @@ def main() -> int:
         {"action": "message", "message": "Done: the refund is on its way to your PayPal account."},
         LLMError("backend unavailable"),  # the next turn's model call fails -> error span + handoff
     ])
-    agent_mod.get_client = lambda model: script  # type: ignore[assignment]
+    agent_mod.get_client = lambda model, backend=None, **kw: script  # type: ignore[assignment]
     with tempfile.TemporaryDirectory() as d:
         eng = Engine(Store(Path(d) / "demo.sqlite", seed=load_seed()))
         cid = eng.create_conversation(USER)

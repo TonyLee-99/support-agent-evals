@@ -10,12 +10,22 @@ make init                      # tau2 at pinned commit, uv sync, widget deps
 SE_ENV=demo SE_DB=data/service.sqlite uv run uvicorn --factory support_evals.service.app:create_app --port 8000
 ```
 Configuration is validated at startup (`service/config.py`); the process exits instead of serving with unsafe
-settings. `SE_ENV=demo` is the only mode with built-in dev secrets and the demo login. Any other value (default
-`prod`) requires `SE_SESSION_SECRET` (>= 32 random chars), `SE_OPS_TOKEN` (>= 16), `SE_DEMO_LOGIN` unset, a real
-model backend (`SE_LLM_BACKEND=anthropic`; `claude_cli` is refused for serving) and explicit `SE_CORS_ORIGINS`.
-Session tokens expire after `SE_SESSION_TTL_S` (default 8 h). `SE_TURN_DEADLINE_S` (default 30) bounds one
-customer turn: at the deadline the customer gets the human-handoff reply and the conversation is queued.
-Probes: `/healthz` (process up), `/readyz` (database schema and model backend configured; 503 otherwise).
+settings. `SE_ENV=demo` is the only mode with built-in dev secrets, the demo login, the replay/CLI backends and
+the on-disk LLM cache. Any other value (default `prod`) requires `SE_SESSION_SECRET` (>= 32 random chars),
+`SE_CARD_SEAL_KEY` (>= 32, different from the session secret; seals confirmation cards), `SE_OPS_TOKEN` (>= 16),
+`SE_DEMO_LOGIN` unset, `SE_LLM_CACHE` unset (customer prompts are not written to disk) and
+`SE_LLM_BACKEND=anthropic`. The engine serves exactly the configured backend; when the API budget is used up the
+turn hands off to a human, it never falls back to another backend.
+
+Limits (all env): `SE_TURN_DEADLINE_S` (30) bounds one customer turn, and each model call's own timeout is the
+same deadline, so an abandoned call frees its slot. `SE_LLM_CONCURRENCY` (8) model calls in flight per process;
+when all are busy a turn gets "please send it again in a minute" at once (span error `capacity`, no handoff).
+`SE_RATE_PER_MIN` (20) / `SE_RATE_BURST` (10) per client (signed-in user, or IP for guests) on new conversations
+and messages -> 429. `SE_DAILY_USD_PER_CLIENT` (0.50) model spend per client per rolling 24 h -> 429.
+`SE_MAX_TURNS` (40) per conversation -> handoff. Limits are per process (in memory / local DB); with several
+instances they move to the shared database or the edge.
+Probes: `/healthz` (process up), `/readyz` (schema, and the backend the engine actually built matches the config
+and has its key; 503 otherwise).
 
 ## Deploy / rollback
 Single container, one SQLite file on a volume (move to Postgres before multi-instance). Deploy = new image +
@@ -41,8 +51,9 @@ the agent tells the customer changes are paused and offers a human. Every flip i
 `SE_WRITES_ENABLED=0` in the environment is a second, deploy-time switch; writes need both to be on.
 
 ## Traces
-`GET /v1/conversations/{id}/trace?format=otlp` returns the conversation as OTLP/JSON with the OpenTelemetry GenAI
-semantic conventions (`invoke_agent` per turn, `chat <model>` with token usage, `execute_tool <tool>`, errors as
+`GET /v1/conversations/{id}/trace?format=otlp` renders the conversation's stored spans as OTLP/JSON with the
+OpenTelemetry GenAI semantic conventions (there is no live exporter and no `traceparent` propagation; ship the
+JSON with the Collector's `otlpjsonfile` receiver) (`invoke_agent` per turn, `chat <model>` with token usage, `execute_tool <tool>`, errors as
 span status). `make trace-demo` writes an example to `results/traces/demo_otlp.jsonl`. Tool arguments in spans
 are redacted (emails, card numbers and similar are hashed) before they are stored.
 

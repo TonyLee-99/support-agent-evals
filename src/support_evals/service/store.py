@@ -47,7 +47,9 @@ CREATE TABLE IF NOT EXISTS handoff_tickets (
 CREATE TABLE IF NOT EXISTS conversations (
   conversation_id TEXT PRIMARY KEY, principal TEXT, identified_user TEXT, state TEXT NOT NULL,
   agent_version TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  turn_lock REAL);  -- epoch seconds while a turn runs; one turn per conversation at a time
+  turn_lock REAL,  -- epoch seconds while a turn runs; one turn per conversation at a time
+  turn_lock_owner TEXT,  -- random token of the turn holding the lock; only it may release
+  client_key TEXT);  -- who pays for the model calls: signed-in user id or guest IP (per-client spend cap)
 CREATE TABLE IF NOT EXISTS messages (
   conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, role TEXT NOT NULL, doc TEXT NOT NULL,
   PRIMARY KEY (conversation_id, seq));
@@ -75,8 +77,17 @@ class Store:
         self._tls = threading.local()
         conn = self.conn()
         conn.executescript(SCHEMA)
+        self._migrate(conn)
         if seed is not None and not conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             self._seed(seed, overlay or {})
+
+    @staticmethod
+    def _migrate(conn: sqlite3.Connection) -> None:
+        """Additive columns for databases created by an older version (CREATE TABLE IF NOT EXISTS skips them)."""
+        have = {r[1] for r in conn.execute("PRAGMA table_info(conversations)")}
+        for col, typ in (("turn_lock", "REAL"), ("turn_lock_owner", "TEXT"), ("client_key", "TEXT")):
+            if col not in have:
+                conn.execute(f"ALTER TABLE conversations ADD COLUMN {col} {typ}")
 
     def conn(self) -> sqlite3.Connection:
         c = getattr(self._tls, "conn", None)

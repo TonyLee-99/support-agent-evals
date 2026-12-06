@@ -45,7 +45,7 @@ def serve_widget(port: int = 0) -> int:
             return LLMResponse(text="", model="demo", structured=r, input_tokens=5200, output_tokens=60,
                                cost_usd=0.0006, latency_s=1.1)
 
-    agent_mod.get_client = lambda model: Scripted()
+    agent_mod.get_client = lambda model, backend=None, **kw: Scripted()
     db = Path(tempfile.mkdtemp()) / "demo.sqlite"
     app = create_app(store=Store(db, seed=load_seed()))
     threading.Thread(target=lambda: uvicorn.run(app, port=port, log_level="error"), daemon=True).start()
