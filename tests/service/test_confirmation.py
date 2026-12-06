@@ -29,9 +29,13 @@ def test_write_tool_creates_card_not_effect(client, hdr, llm, store):
 
 
 def test_anonymous_cannot_confirm(client, hdr, llm, tools):
-    cid = client.post("/v1/conversations", json={}).json()["conversation_id"]
+    conv = client.post("/v1/conversations", json={}).json()
+    cid, guest = conv["conversation_id"], {"X-Guest-Token": conv["guest_token"]}
     assert client.post(f"/v1/conversations/{cid}/actions/act_x/confirm",
-                       headers={"Idempotency-Key": "k"}).status_code == 401
+                       headers={"Idempotency-Key": "k", **guest}).status_code == 401
+    # without its guest token the conversation does not even exist for the caller
+    assert client.post(f"/v1/conversations/{cid}/actions/act_x/confirm",
+                       headers={"Idempotency-Key": "k"}).status_code == 404
 
 
 def test_expired_action_rejected(tools, store):

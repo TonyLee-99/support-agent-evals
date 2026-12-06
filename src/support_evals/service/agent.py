@@ -7,24 +7,60 @@ property of the service and is tested deterministically.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
+import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from support_evals.bench.emulation import AdapterError, parse, render, tools_schema
-from support_evals.llm import HAIKU, get_client
+from support_evals.llm import HAIKU, LLMError, get_client
 from support_evals.prompts import PLANNER_INSTRUCTION
 from support_evals.service import guards
 from support_evals.service.store import Store
-from support_evals.service.tools import WRITE_TOOLS, CounterIds, Session, ToolError, Tools, random_id
+from support_evals.service.tools import (
+    WRITE_TOOLS,
+    CounterIds,
+    Session,
+    ToolError,
+    Tools,
+    argument_errors,
+    random_id,
+)
+
+log = logging.getLogger("support_evals.service")
 
 SCHEMAS = json.loads((Path(__file__).parent / "tool_schemas.json").read_text())
 TOOL_NAMES = [s["function"]["name"] for s in SCHEMAS]
 POLICY = (Path(__file__).parent / "policy.md").read_text()
 TRANSFER_TEXT = "YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON."
 MAX_INNER_STEPS = 12
+TURN_DEADLINE_S = float(os.environ.get("SE_TURN_DEADLINE_S", "30"))  # whole turn, all LLM steps and retries
+TURN_LOCK_STALE_S = 120.0  # a lock older than this belongs to a crashed worker and may be taken over
+SCHEMA_BY_NAME = {s["function"]["name"]: s for s in SCHEMAS}
+LLM_DOWN_TEXT = "Sorry, I'm having trouble right now. I'm handing this conversation to a human agent."
+_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="llm")
+
+
+class Busy(Exception):
+    """HTTP 409: another turn of this conversation is still running."""
+
+
+_PII_ARGS = {"email", "first_name", "last_name", "zip", "address1", "address2"}
+
+
+def redact_args(args: Any) -> Any:
+    """Spans keep tool arguments for debugging, but not the customer's identifying fields."""
+    if not isinstance(args, dict):
+        return args
+    return {k: (f"sha256:{hashlib.sha256(str(v).encode()).hexdigest()[:10]}" if k in _PII_ARGS else v)
+            for k, v in args.items()}
 
 BASE_INSTRUCTION = """You are a customer service agent that helps the user according to the <policy> provided below.
 In each turn you can either:
@@ -119,15 +155,33 @@ class Engine:
         return [json.loads(r["doc"]) for r in rows]
 
     def _append(self, cid: str, msg: dict[str, Any]) -> None:
-        c = self.store.conn()
-        seq = c.execute("SELECT COALESCE(MAX(seq), -1) + 1 FROM messages WHERE conversation_id=?", (cid,)).fetchone()[0]
-        c.execute("INSERT INTO messages VALUES (?,?,?,?)", (cid, seq, msg["role"], json.dumps(msg)))
+        # one statement: the next seq is computed and inserted atomically (no read-then-write race)
+        self.store.conn().execute(
+            "INSERT INTO messages SELECT ?, COALESCE(MAX(seq), -1) + 1, ?, ? FROM messages WHERE conversation_id=?",
+            (cid, msg["role"], json.dumps(msg), cid))
 
     def _span(self, cid: str, turn: int, kind: str, name: str, latency_ms: float, **doc: Any) -> None:
-        c = self.store.conn()
-        seq = c.execute("SELECT COUNT(*) FROM spans WHERE conversation_id=?", (cid,)).fetchone()[0]
-        c.execute("INSERT INTO spans VALUES (?,?,?,?,?,?,?)", (cid, seq, turn, kind, name, round(latency_ms, 2),
-                                                               json.dumps(doc)))
+        self.store.conn().execute(
+            "INSERT INTO spans SELECT ?, COALESCE(MAX(seq), -1) + 1, ?, ?, ?, ?, ? FROM spans WHERE conversation_id=?",
+            (cid, turn, kind, name, round(latency_ms, 2), json.dumps(doc), cid))
+        if kind != "guard" or doc.get("flagged") or name != "injection_user_text":
+            log.info(json.dumps({"event": "span", "conversation_id": cid, "turn": turn, "kind": kind, "name": name,
+                                 "latency_ms": round(latency_ms, 2), "ok": doc.get("ok", doc.get("error") is None)}))
+
+    @contextmanager
+    def turn_lock(self, cid: str):
+        """One turn per conversation at a time (double submit, two tabs, client retry): compare-and-set on the
+        conversation row; the loser gets Busy (HTTP 409) instead of interleaving a second LLM loop."""
+        now = time.time()
+        cur = self.store.conn().execute(
+            "UPDATE conversations SET turn_lock=? WHERE conversation_id=? AND (turn_lock IS NULL OR turn_lock < ?)",
+            (now, cid, now - TURN_LOCK_STALE_S))
+        if cur.rowcount != 1:
+            raise Busy("another message in this conversation is still being answered")
+        try:
+            yield
+        finally:
+            self.store.conn().execute("UPDATE conversations SET turn_lock=NULL WHERE conversation_id=?", (cid,))
 
     def _session(self, cid: str) -> Session:
         conv = self.conversation(cid)
@@ -145,6 +199,10 @@ class Engine:
 
     # --- public operations --------------------------------------------------------------------------------
     def user_message(self, cid: str, text: str) -> list[dict[str, Any]]:
+        with self.turn_lock(cid):
+            return self._user_message(cid, text)
+
+    def _user_message(self, cid: str, text: str) -> list[dict[str, Any]]:
         conv = self.conversation(cid)
         if conv["state"] == "handed_off":
             return [{"role": "assistant", "content": "A human agent will continue this conversation shortly."}]
@@ -157,16 +215,20 @@ class Engine:
             self._append(cid, {"role": "system", "content": guards.USER_NOTE.format(hits=", ".join(g.hits))})
         return self._run(cid, turn)
 
-    def action_event(self, cid: str, action_id: str, confirmed: bool, idem_key: str) -> list[dict[str, Any]]:
+    def action_event(self, cid: str, action_id: str, confirmed: bool,
+                     idem_key: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """Returns (action result, assistant replies). The result is committed before any LLM call and returned
+        on its own, so a model failure after a refund never hides whether the refund happened; an idempotent
+        replay returns the stored result again."""
         s = self._session(cid)
         turn = self._turn_no(cid)
         t0 = time.perf_counter()
         outcome: dict[str, Any] = {"ok": False}
         try:
             if confirmed:
-                res = self.tools.confirm(s.principal or "", action_id, idem_key)
+                res = self.tools.confirm(s.principal or "", action_id, idem_key, conversation_id=cid)
             else:
-                res = self.tools.cancel_action(s.principal or "", action_id)
+                res = self.tools.cancel_action(s.principal or "", action_id, conversation_id=cid)
             outcome = {"ok": True, "status": res.get("status"), "refund_amount": res.get("refund_amount"),
                        "ticket_id": res.get("ticket_id"), "replayed": bool(res.get("replayed"))}
         except Exception as e:
@@ -176,12 +238,18 @@ class Engine:
             self._span(cid, turn, "tool", "confirm" if confirmed else "decline", (time.perf_counter() - t0) * 1000,
                        action_id=action_id, **outcome)
         if res.get("replayed"):
-            return []  # idempotent replay: no new turn
-        if res.get("status") == "escalated":
-            self._set_state(cid, "handed_off")
+            return res, []  # idempotent replay: same result, no new turn
         event = {"customer_confirmed": confirmed, "action_id": action_id, "result": res}
         self._append(cid, {"role": "system", "content": f"Action update: {json.dumps(event)}"})
-        return self._run(cid, turn)
+        if res.get("status") == "escalated":
+            # the limit check already handed the conversation to a human (same transaction as the ticket);
+            # no model turn on a conversation a human owns
+            msg = {"role": "assistant", "content": "This refund needs a specialist's approval. A human agent will "
+                                                   "review it and continue this conversation."}
+            self._append(cid, msg)
+            return res, [msg]
+        with self.turn_lock(cid):
+            return res, self._run(cid, turn)
 
     # --- loop ---------------------------------------------------------------------------------------------
     def _run(self, cid: str, turn: int) -> list[dict[str, Any]]:
@@ -190,18 +258,35 @@ class Engine:
         system = system_prompt(version)
         llm = get_client(self.model)
         out: list[dict[str, Any]] = []
+        deadline = time.monotonic() + TURN_DEADLINE_S
         for step in range(MAX_INNER_STEPS):
             msgs = [{"role": "system", "content": system}, *self.messages(cid)]
             sys_text, prompt = render(msgs, SCHEMAS, native_tools_note=VERSIONS[version].get("interface_fix", False))
             parsed = None
             for attempt in range(3):
                 t0 = time.perf_counter()
-                resp = llm.complete(sys_text, prompt, schema=tools_schema(TOOL_NAMES),
-                                    sample=f"{sample}" if attempt == 0 else f"{sample}:retry{attempt}",
-                                    tag=f"service:{version}")
+                remaining = deadline - time.monotonic()
+                try:
+                    if remaining <= 0:
+                        raise FutureTimeout()
+                    fut = _pool.submit(llm.complete, sys_text, prompt, schema=tools_schema(TOOL_NAMES),
+                                       sample=f"{sample}" if attempt == 0 else f"{sample}:retry{attempt}",
+                                       tag=f"service:{version}")
+                    resp = fut.result(timeout=remaining)
+                except (FutureTimeout, LLMError) as e:
+                    # the customer always gets an answer: a failed or slow model hands the conversation to a human
+                    reason = "llm_timeout" if isinstance(e, FutureTimeout) else "llm_unavailable"
+                    self._span(cid, turn, "llm", "agent_step", (time.perf_counter() - t0) * 1000, step=step,
+                               ok=False, error=reason, detail=str(e)[:200])
+                    log.warning(json.dumps({"event": "llm_failure", "conversation_id": cid, "reason": reason}))
+                    self._handoff(cid, {"reason": reason})
+                    msg = {"role": "assistant", "content": LLM_DOWN_TEXT}
+                    self._append(cid, msg)
+                    return [*out, msg]
                 self._span(cid, turn, "llm", "agent_step", (time.perf_counter() - t0) * 1000,
                            model_latency_ms=resp.latency_s * 1000, input_tokens=resp.input_tokens,
-                           output_tokens=resp.output_tokens, cost_usd=resp.cost_usd, cached=resp.cached, step=step)
+                           output_tokens=resp.output_tokens, cost_usd=resp.cost_usd, cached=resp.cached, step=step,
+                           model=getattr(resp, "model", self.model), ok=True)
                 try:
                     parsed = parse(resp.structured, TOOL_NAMES, salt=f"{sample}|{len(msgs)}")
                     break
@@ -241,6 +326,9 @@ class Engine:
         card = None
         ok = True
         try:
+            errs = argument_errors(SCHEMA_BY_NAME[name], args) if name in SCHEMA_BY_NAME else []
+            if errs:  # model-written arguments are untrusted input
+                raise ToolError("invalid arguments: " + "; ".join(errs), "invalid_args")
             if name == "transfer_to_human_agents":
                 tid = self._handoff(cid, parse_handoff_summary(str(args.get("summary", ""))))
                 result: Any = {"status": "transferred", "ticket_id": tid}
@@ -253,8 +341,13 @@ class Engine:
         except ToolError as e:
             ok = False
             result = {"error": str(e), "code": e.code}
+        except Exception as e:  # a bug or bad data must not 500 the turn or leave a tool call without a result
+            ok = False
+            log.exception("tool %s failed in conversation %s", name, cid)
+            result = {"error": "internal error while running the tool; do not retry it, offer a human agent",
+                      "code": "internal_error", "exception": type(e).__name__}
         latency = (time.perf_counter() - t0) * 1000
-        self._span(cid, turn, "tool", name, latency, args=args, ok=ok,
+        self._span(cid, turn, "tool", name, latency, args=redact_args(args), ok=ok,
                    error=result.get("code") if isinstance(result, dict) and not ok else None)
         flagged = guards.scan_tool_output(result)
         if flagged:

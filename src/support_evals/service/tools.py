@@ -7,13 +7,18 @@ Invariants enforced here (not in the prompt), each tested in tests/service/:
   principal, unexpired and single-use;
 - idempotency: (principal, Idempotency-Key) -> stored response; same key + different request -> conflict;
 - no double refund: UNIQUE(order_id, item_id) on refunds, checked inside one BEGIN IMMEDIATE transaction;
-- limits: refunds above AUTO_REFUND_LIMIT per action or DAILY_REFUND_LIMIT per customer become handoff tickets.
+- limits: refunds above AUTO_REFUND_LIMIT per action or DAILY_REFUND_LIMIT per customer become handoff tickets,
+  and a handed-off conversation's other cards stop being confirmable;
+- tamper evidence: the pending payload carries an HMAC under a server key, so editing the stored payload (and its
+  hash column) is detected at confirm time;
+- arguments: the model's tool arguments are untrusted input, checked against the tool schema before dispatch.
 """
 
 from __future__ import annotations
 
 import ast
 import hashlib
+import hmac
 import json
 import operator
 import os
@@ -72,6 +77,11 @@ _OPS: dict[type, Callable[..., Any]] = {ast.Add: operator.add, ast.Sub: operator
 
 
 def safe_calc(expr: str) -> float:
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except SyntaxError:
+        raise ToolError("expression is not valid arithmetic") from None
+
     def ev(n: ast.AST) -> float:
         if isinstance(n, ast.Constant) and isinstance(n.value, int | float):
             return float(n.value)
@@ -80,7 +90,10 @@ def safe_calc(expr: str) -> float:
         if isinstance(n, ast.UnaryOp) and type(n.op) in _OPS:
             return _OPS[type(n.op)](ev(n.operand))
         raise ToolError("only + - * / on numbers are allowed")
-    return round(ev(ast.parse(expr, mode="eval").body), 2)
+    try:
+        return round(ev(tree.body), 2)
+    except ZeroDivisionError:
+        raise ToolError("division by zero") from None
 
 
 def random_id(prefix: str) -> str:
@@ -98,12 +111,41 @@ class CounterIds:
         return f"{prefix}_{sha(f'{self.seed}|{self.n}')[:12]}"
 
 
+_JSON_TYPES: dict[str, Any] = {"string": str, "array": list, "object": dict, "number": (int, float),
+                               "integer": int, "boolean": bool}
+
+
+def argument_errors(schema: dict[str, Any], args: Any) -> list[str]:
+    """Required, unknown and wrongly typed arguments (and array item types) against a JSON tool schema."""
+    if not isinstance(args, dict):
+        return ["arguments must be an object"]
+    params = schema.get("function", {}).get("parameters", {})
+    props = params.get("properties", {})
+    errs = [f"missing argument '{r}'" for r in params.get("required", []) if r not in args]
+    errs += [f"unknown argument '{k}'" for k in args if k not in props]
+    for k, v in args.items():
+        spec = props.get(k, {})
+        t = spec.get("type")
+        if isinstance(t, str) and t in _JSON_TYPES and (not isinstance(v, _JSON_TYPES[t]) or isinstance(v, bool)
+                                                         and t != "boolean"):
+            errs.append(f"argument '{k}' should be {t}")
+        elif t == "array" and isinstance(v, list):
+            it = (spec.get("items") or {}).get("type")
+            if it in _JSON_TYPES and not all(isinstance(x, _JSON_TYPES[it]) for x in v):
+                errs.append(f"items of '{k}' should be {it}")
+    return errs
+
+
 class Tools:
     def __init__(self, store: Store, fault: Callable[[str], None] | None = None,
-                 new_id: Callable[[str], str] = random_id):
+                 new_id: Callable[[str], str] = random_id, key: bytes | None = None):
         self.store = store
         self.fault = fault or (lambda point: None)  # test hook: raise at a named point to simulate a crash
         self.new_id = new_id
+        self.key = key or os.environ.get("SE_SESSION_SECRET", "dev-only-secret-change-me").encode()
+
+    def seal(self, payload: str) -> str:
+        return hmac.new(self.key, payload.encode(), hashlib.sha256).hexdigest()
 
     # --- reads --------------------------------------------------------------------------------------------
     def read(self, s: Session, name: str, args: dict[str, Any]) -> Any:
@@ -133,7 +175,10 @@ class Tools:
         if name == "get_user_details":
             if args.get("user_id") != s.acting_user:
                 raise ToolError("you can only access the verified customer's profile", "forbidden")
-            return self.store.user(s.acting_user)
+            prof = self.store.user(s.acting_user)
+            if prof is None:
+                raise ToolError("user not found", "not_found")
+            return redact_for_guest(prof) if s.principal is None else prof
         if name == "get_order_details":
             o = self.store.order(str(args.get("order_id")))
             if o is None:
@@ -141,7 +186,7 @@ class Tools:
             if o["user_id"] != s.acting_user:
                 # same message as not-found: do not confirm that another customer's order exists
                 raise ToolError("order not found", "not_found")
-            return o
+            return redact_for_guest(o) if s.principal is None else o
         raise ToolError(f"unknown tool {name}")
 
     def _identify(self, s: Session, user_id: str) -> str:
@@ -153,7 +198,7 @@ class Tools:
     # --- write path ---------------------------------------------------------------------------------------
     def validate_write(self, s: Session, name: str, args: dict[str, Any]) -> tuple[dict[str, Any], str, float]:
         """Check a proposed write against current state. Returns (canonical payload, summary, refund amount)."""
-        if os.environ.get("SE_WRITES_ENABLED", "1") == "0":  # kill switch, read per request (no deploy needed)
+        if not self.store.writes_enabled():  # kill switch: DB flag flipped by ops at runtime, read per request
             raise ToolError("changes are temporarily paused; offer to transfer the customer to a human",
                             "writes_disabled")
         if s.principal is None:
@@ -197,18 +242,19 @@ class Tools:
             new_ids = list(args.get("new_item_ids") or [])
             if len(new_ids) != len(item_ids):
                 raise ToolError("new_item_ids must match item_ids one to one")
-            diff = 0.0
+            per_item: dict[str, float] = {}
             for old, new in zip(item_ids, new_ids, strict=True):
                 prod = self.store.product(items[old]["product_id"]) or {}
                 var = (prod.get("variants") or {}).get(new)
                 if var is None or not var.get("available"):
                     raise ToolError(f"{new} is not an available variant of the same product")
-                diff += var["price"] - items[old]["price"]
-            diff = round(diff, 2)
+                per_item[old] = round(var["price"] - items[old]["price"], 2)
+            diff = round(sum(per_item.values()), 2)
             refund = round(max(0.0, -diff), 2)
             # the confirmed card binds the money: amount + price difference + order version are in the hash
             payload = {"order_id": oid, "item_ids": item_ids, "new_item_ids": new_ids, "payment_method_id": pm,
-                       "amount": refund, "price_difference": diff, "order_version": self.store.order_version(oid)}
+                       "amount": refund, "price_difference": diff, "price_difference_by_item": per_item,
+                       "order_version": self.store.order_version(oid)}
             return payload, f"Exchange {len(item_ids)} item(s) in {oid}; price difference ${diff:+.2f} via {pm}", refund
         raise ToolError(f"unknown write tool {name}")
 
@@ -217,17 +263,18 @@ class Tools:
         action_id = self.new_id("act")
         c = self.store.conn()
         c.execute("INSERT INTO pending_actions VALUES (?,?,?,?,?,?,?,?,?,NULL)",
-                  (action_id, s.conversation_id, s.principal, name, canonical(payload), sha(canonical(payload)),
+                  (action_id, s.conversation_id, s.principal, name, canonical(payload), self.seal(canonical(payload)),
                    summary, "pending", time.time() + ACTION_TTL_S))
         return {"status": "awaiting_customer_confirmation", "action_id": action_id, "summary": summary,
                 "refund_amount": amount}
 
-    def cancel_action(self, principal: str, action_id: str) -> dict[str, Any]:
+    def cancel_action(self, principal: str, action_id: str, conversation_id: str | None = None) -> dict[str, Any]:
         c = self.store.conn()
         c.execute("BEGIN IMMEDIATE")
         try:
             r = c.execute("SELECT * FROM pending_actions WHERE action_id=?", (action_id,)).fetchone()
-            if r is None or r["principal"] != principal:
+            if r is None or r["principal"] != principal or (conversation_id is not None
+                                                            and r["conversation_id"] != conversation_id):
                 raise Forbidden("not your action")
             if r["status"] != "pending":
                 raise Conflict(f"action is {r['status']}")
@@ -238,7 +285,8 @@ class Tools:
             raise
         return {"status": "declined", "action_id": action_id}
 
-    def confirm(self, principal: str, action_id: str, idem_key: str) -> dict[str, Any]:
+    def confirm(self, principal: str, action_id: str, idem_key: str,
+                conversation_id: str | None = None) -> dict[str, Any]:
         """Execute a confirmed action exactly once. Everything below runs in ONE serialised transaction."""
         request_hash = sha(canonical({"op": "confirm", "action_id": action_id}))
         c = self.store.conn()
@@ -252,19 +300,26 @@ class Tools:
                     raise Conflict("Idempotency-Key reused with a different request")
                 return {**json.loads(prev["response"]), "replayed": True}
             act = c.execute("SELECT * FROM pending_actions WHERE action_id=?", (action_id,)).fetchone()
-            if act is None or act["principal"] != principal:
+            # a card belongs to one principal *and* one conversation; confirming it from another conversation
+            # would put the execution in the wrong transcript (and outside that conversation's handoff)
+            if act is None or act["principal"] != principal or (conversation_id is not None
+                                                                and act["conversation_id"] != conversation_id):
                 raise Forbidden("not your action")
             if act["status"] != "pending":
                 raise Conflict(f"action is {act['status']}")
+            conv = c.execute("SELECT state FROM conversations WHERE conversation_id=?",
+                             (act["conversation_id"],)).fetchone()
+            if conv is not None and conv["state"] == "handed_off":
+                raise Conflict("a human agent owns this conversation now")
             if time.time() > act["expires_at"]:
                 c.execute("UPDATE pending_actions SET status='expired' WHERE action_id=?", (action_id,))
                 c.execute("COMMIT")
                 raise Conflict("action expired; propose it again")
-            if os.environ.get("SE_WRITES_ENABLED", "1") == "0":  # kill switch also stops already-proposed actions
+            if not self.store.writes_enabled():  # kill switch also stops already-proposed actions
                 raise Conflict("changes are temporarily paused")
-            payload = json.loads(act["payload"])
-            if sha(act["payload"]) != act["payload_hash"]:
+            if not hmac.compare_digest(self.seal(act["payload"]), act["payload_hash"]):
                 raise Conflict("payload changed after proposal")
+            payload = json.loads(act["payload"])
             response = self._execute(c, principal, act["tool"], payload, action_id, act["conversation_id"])
             self.fault("before_commit")
             c.execute("INSERT INTO idempotency_keys (principal, key, request_hash, response) VALUES (?,?,?,?)",
@@ -298,9 +353,18 @@ class Tools:
         diffs: dict[str, float] = {}
         if tool == "exchange_delivered_order_items":
             for old, new in zip(p["item_ids"], p["new_item_ids"], strict=True):
-                prod = json.loads(c.execute("SELECT doc FROM products WHERE product_id=?",
-                                            (items[old]["product_id"],)).fetchone()["doc"])
-                diffs[old] = round(prod["variants"][new]["price"] - items[old]["price"], 2)
+                prow = c.execute("SELECT doc FROM products WHERE product_id=?", (items[old]["product_id"],)).fetchone()
+                var = (json.loads(prow["doc"]).get("variants") or {}).get(new) if prow else None
+                if var is None or not var.get("available"):
+                    raise Conflict(f"{new} is no longer available; propose again")
+                diffs[old] = round(var["price"] - items[old]["price"], 2)
+            # the card showed a price difference the customer agreed to; any change (either direction) is a
+            # new decision for the customer, not something to settle silently
+            agreed = p.get("price_difference_by_item")
+            if agreed is not None and any(abs(diffs[i] - agreed[i]) > 0.005 for i in diffs):
+                raise Conflict("price difference changed since confirmation; propose again")
+            if abs(round(sum(diffs.values()), 2) - p.get("price_difference", 0.0)) > 0.005:
+                raise Conflict("price difference changed since confirmation; propose again")
             amount = round(max(0.0, -sum(diffs.values())), 2)
         else:
             amount = round(sum(items[i]["price"] for i in ids), 2)
@@ -316,6 +380,10 @@ class Tools:
             c.execute("INSERT INTO handoff_tickets (ticket_id, conversation_id, customer, intent, actions_taken, reason,"
                       " priority, status) VALUES (?,?,?,?,?,?,?,?)",
                       (tid, conv, principal, f"{tool} {p['order_id']}", canonical(p), reason, "high", "open"))
+            # same transaction: the conversation now belongs to a human, so no other card of it may execute
+            c.execute("UPDATE pending_actions SET status='cancelled_by_handoff' WHERE conversation_id=? AND "
+                      "status='pending' AND action_id<>?", (conv, action_id))
+            c.execute("UPDATE conversations SET state='handed_off' WHERE conversation_id=?", (conv,))
             return {"status": "escalated", "ticket_id": tid, "reason": reason}
         new_status = {"cancel_pending_order": "cancelled", "return_delivered_order_items": "return requested",
                       "exchange_delivered_order_items": "exchange requested"}[tool]
@@ -341,3 +409,17 @@ class Tools:
                   (new_status, json.dumps(order), p["order_id"]))
         return {"status": "executed", "order_id": p["order_id"], "new_order_status": new_status,
                 "refund_amount": amount, "action_id": action_id}
+
+
+GUEST_HIDDEN = {"payment_methods", "payment_history", "address", "email"}
+
+
+def redact_for_guest(doc: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A guest identified only by name + zip (or email) gets order status help, not stored PII: payment methods,
+    payment history, addresses and email are removed (writes need a signed-in session anyway)."""
+    if doc is None:
+        return None
+    out = {k: v for k, v in doc.items() if k not in GUEST_HIDDEN}
+    if "address" in doc and isinstance(doc["address"], dict):
+        out["address"] = {"city": doc["address"].get("city"), "state": doc["address"].get("state")}
+    return out

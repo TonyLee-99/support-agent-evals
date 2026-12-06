@@ -1,10 +1,14 @@
 """FastAPI chat service: conversations, confirmation cards, handoff queue, traces, widget.
 
 Auth model (see docs/DESIGN.md section 9):
-- Customers carry `X-Session-Token`, an HMAC-signed `user_id` issued by the host site's login (here
-  `/v1/demo/login`, which stands in for the retailer's real login). No token = anonymous session: it may be
-  identified by name+zip / email (tau2's policy - simulated identification) for read-only help, never for writes.
-- Ops endpoints (handoff queue) need `X-Ops-Token` (env SE_OPS_TOKEN).
+- Customers carry `X-Session-Token`, an HMAC-signed `user_id|issued_at` issued by the host site's login (here
+  `/v1/demo/login`, which stands in for the retailer's real login and exists only in demo mode). Tokens expire
+  (SE_SESSION_TTL_S). No token = guest: the conversation is bound to a `X-Guest-Token` returned once at creation;
+  a guest may be identified by name+zip / email (tau2's policy - simulated identification) for read-only help with
+  PII removed, never for writes.
+- Ops endpoints (handoff queue, kill switch) need `X-Ops-Token` (env SE_OPS_TOKEN); `X-Ops-Actor` is audited.
+- Config is validated at startup (service/config.py): outside SE_ENV=demo the service refuses to start with a
+  default or short secret, the demo login, or the CLI backend.
 Tokens travel in headers, not cookies, so there is no CSRF surface on /confirm.
 """
 
@@ -12,16 +16,21 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import os
+import shutil
+import time
 import uuid
 from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from support_evals.service.agent import Engine
+from support_evals.service.agent import VERSIONS, Busy, Engine
+from support_evals.service.config import Config, load_config
 from support_evals.service.store import Store, load_seed
 from support_evals.service.tools import Conflict, Forbidden
 
@@ -29,26 +38,38 @@ WIDGET_DIR = Path(__file__).resolve().parents[3] / "web" / "widget"
 
 
 def _secret() -> bytes:
-    return os.environ.get("SE_SESSION_SECRET", "dev-only-secret-change-me").encode()
+    return load_config(validate=False).session_secret.encode()
 
 
-def sign(user_id: str) -> str:
-    mac = hmac.new(_secret(), user_id.encode(), hashlib.sha256).hexdigest()[:32]
-    return f"{user_id}.{mac}"
+def _mac(body: str) -> str:
+    return hmac.new(_secret(), body.encode(), hashlib.sha256).hexdigest()[:32]
 
 
-def verify(token: str | None) -> str | None:
+def sign(subject: str, issued_at: float | None = None) -> str:
+    body = f"{subject}|{int(issued_at if issued_at is not None else time.time())}"
+    return f"{body}.{_mac(body)}"
+
+
+def verify(token: str | None, ttl_s: float | None = None) -> str | None:
     if not token:
         return None
-    user_id, _, mac = token.rpartition(".")
-    good = hmac.new(_secret(), user_id.encode(), hashlib.sha256).hexdigest()[:32]
-    if not user_id or not hmac.compare_digest(mac, good):
+    body, _, mac = token.rpartition(".")
+    subject, _, iat = body.rpartition("|")
+    if not subject or not iat.isdigit() or not hmac.compare_digest(mac, _mac(body)):
         raise HTTPException(401, "invalid session token")
-    return user_id
+    ttl = ttl_s if ttl_s is not None else load_config(validate=False).session_ttl_s
+    if time.time() - int(iat) > ttl:
+        raise HTTPException(401, "session expired")
+    return subject
 
 
 class NewConversation(BaseModel):
-    agent_version: str = "v3"  # the version the regression gate passed
+    pass  # the server picks the agent version (the one the regression gate passed); clients cannot choose
+
+
+class WritesSwitch(BaseModel):
+    enabled: bool
+    reason: str = Field(min_length=3, max_length=500)
 
 
 class UserText(BaseModel):
@@ -67,24 +88,43 @@ class Login(BaseModel):
     user_id: str
 
 
-def create_app(store: Store | None = None, engine: Engine | None = None) -> FastAPI:
-    app = FastAPI(title="support-agent-evals service", version="0.1.0")
-    st = store or Store(os.environ.get("SE_DB", "data/service.sqlite"), seed=load_seed())
+def create_app(store: Store | None = None, engine: Engine | None = None, config: Config | None = None) -> FastAPI:
+    cfg = config or load_config()  # raises ConfigError on insecure settings outside demo mode
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    app = FastAPI(title="support-agent-evals service", version="0.2.0")
+    if cfg.cors_origins:
+        app.add_middleware(CORSMiddleware, allow_origins=list(cfg.cors_origins), allow_methods=["GET", "POST"],
+                           allow_headers=["X-Session-Token", "X-Guest-Token", "Idempotency-Key", "Content-Type"])
+    st = store or Store(cfg.db_path, seed=load_seed())
     eng = engine or Engine(st)
+    if cfg.agent_version not in VERSIONS:
+        raise ValueError(f"SE_AGENT_VERSION {cfg.agent_version!r} is not a registered agent version")
 
     def principal(x_session_token: str | None = Header(default=None)) -> str | None:
-        return verify(x_session_token)
+        who = verify(x_session_token, cfg.session_ttl_s)
+        if who is not None and who.startswith("guest:"):
+            raise HTTPException(401, "invalid session token")
+        return who
 
     def ops(x_ops_token: str | None = Header(default=None)) -> None:
-        if not x_ops_token or not hmac.compare_digest(x_ops_token, os.environ.get("SE_OPS_TOKEN", "ops-dev")):
+        if not x_ops_token or not hmac.compare_digest(x_ops_token, cfg.ops_token):
             raise HTTPException(401, "ops token required")
 
-    def own(cid: str, who: str | None) -> dict[str, Any]:
+    def own(cid: str, who: str | None, guest_token: str | None) -> dict[str, Any]:
         try:
             conv = eng.conversation(cid)
         except KeyError:
             raise HTTPException(404, "conversation not found") from None
-        if conv["principal"] != who:  # conversations (and their traces) are only visible to their owner
+        if conv["principal"] is None:
+            # a guest conversation is readable only with the guest token it was created with, never by its id
+            ok = False
+            try:
+                ok = verify(guest_token, cfg.session_ttl_s) == f"guest:{cid}"
+            except HTTPException:
+                ok = False
+            if who is not None or not ok:
+                raise HTTPException(404, "conversation not found")
+        elif conv["principal"] != who:  # conversations (and their traces) are only visible to their owner
             raise HTTPException(404, "conversation not found")
         return conv
 
@@ -93,58 +133,95 @@ def create_app(store: Store | None = None, engine: Engine | None = None) -> Fast
         st.conn().execute("SELECT 1")
         return {"status": "ok"}
 
+    @app.get("/readyz")
+    def readyz() -> dict[str, Any]:
+        checks = {"database": True, "schema": True, "llm_backend": True}
+        try:
+            st.conn().execute("SELECT turn_lock FROM conversations LIMIT 1")
+        except Exception:
+            checks["schema"] = False
+        if cfg.llm_backend == "anthropic":
+            checks["llm_backend"] = bool(os.environ.get("ANTHROPIC_API_KEY"))
+        elif cfg.llm_backend == "claude_cli":
+            checks["llm_backend"] = shutil.which("claude") is not None
+        ready = all(checks.values())
+        if not ready:
+            raise HTTPException(503, {"ready": False, **checks})
+        return {"ready": True, **checks, "llm": cfg.llm_backend, "agent_version": cfg.agent_version,
+                "writes_enabled": st.writes_enabled()}
+
     @app.post("/v1/demo/login")
     def demo_login(body: Login) -> dict[str, str]:
-        if os.environ.get("SE_DEMO_LOGIN", "1") != "1":
+        if not cfg.demo_login:
             raise HTTPException(404)
         if st.user(body.user_id) is None:
             raise HTTPException(404, "unknown user")
         return {"session_token": sign(body.user_id)}
 
     @app.post("/v1/conversations")
-    def new_conversation(body: NewConversation, who: str | None = Depends(principal)) -> dict[str, Any]:
-        cid = eng.create_conversation(who, body.agent_version, sample=uuid.uuid4().hex[:8])
-        return {"conversation_id": cid, "messages": eng.messages(cid), "authenticated": who is not None}
+    def new_conversation(body: NewConversation | None = None,
+                         who: str | None = Depends(principal)) -> dict[str, Any]:
+        cid = eng.create_conversation(who, cfg.agent_version, sample=uuid.uuid4().hex[:8])
+        out: dict[str, Any] = {"conversation_id": cid, "messages": eng.messages(cid), "authenticated": who is not None}
+        if who is None:
+            out["guest_token"] = sign(f"guest:{cid}")  # returned once; required for every later guest request
+        return out
 
     @app.get("/v1/conversations/{cid}")
-    def get_conversation(cid: str, who: str | None = Depends(principal)) -> dict[str, Any]:
-        conv = own(cid, who)
+    def get_conversation(cid: str, who: str | None = Depends(principal),
+                         x_guest_token: str | None = Header(default=None)) -> dict[str, Any]:
+        conv = own(cid, who, x_guest_token)
         visible = [m for m in eng.messages(cid) if m["role"] in ("user", "assistant") and m.get("content")]
         return {"conversation_id": cid, "state": conv["state"], "messages": visible}
 
     @app.post("/v1/conversations/{cid}/messages")
-    def post_message(cid: str, body: UserText, who: str | None = Depends(principal)) -> dict[str, Any]:
-        own(cid, who)
-        out = eng.user_message(cid, body.text)
+    def post_message(cid: str, body: UserText, who: str | None = Depends(principal),
+                     x_guest_token: str | None = Header(default=None)) -> dict[str, Any]:
+        own(cid, who, x_guest_token)
+        try:
+            out = eng.user_message(cid, body.text)
+        except Busy as e:
+            raise HTTPException(409, str(e)) from None
         return {"replies": out, "state": eng.conversation(cid)["state"]}
 
-    def _action(cid: str, action_id: str, confirmed: bool, who: str | None, key: str | None) -> dict[str, Any]:
-        own(cid, who)
+    def _action(cid: str, action_id: str, confirmed: bool, who: str | None, key: str | None,
+                guest_token: str | None) -> dict[str, Any]:
+        own(cid, who, guest_token)
         if who is None:
             raise HTTPException(401, "sign in to confirm actions")
         if confirmed and not key:
             raise HTTPException(400, "Idempotency-Key header required")
         try:
-            out = eng.action_event(cid, action_id, confirmed, key or f"decline:{action_id}")
+            result, out = eng.action_event(cid, action_id, confirmed, key or "")
         except Forbidden as e:
             raise HTTPException(403, str(e)) from None
-        except Conflict as e:
+        except (Conflict, Busy) as e:
             raise HTTPException(409, str(e)) from None
-        return {"replies": out, "state": eng.conversation(cid)["state"]}
+        return {"action": result, "replies": out, "state": eng.conversation(cid)["state"]}
 
     @app.post("/v1/conversations/{cid}/actions/{action_id}/confirm")
     def confirm(cid: str, action_id: str, who: str | None = Depends(principal),
-                idempotency_key: str | None = Header(default=None)) -> dict[str, Any]:
-        return _action(cid, action_id, True, who, idempotency_key)
+                idempotency_key: str | None = Header(default=None),
+                x_guest_token: str | None = Header(default=None)) -> dict[str, Any]:
+        return _action(cid, action_id, True, who, idempotency_key, x_guest_token)
 
     @app.post("/v1/conversations/{cid}/actions/{action_id}/decline")
-    def decline(cid: str, action_id: str, who: str | None = Depends(principal)) -> dict[str, Any]:
-        return _action(cid, action_id, False, who, None)
+    def decline(cid: str, action_id: str, who: str | None = Depends(principal),
+                x_guest_token: str | None = Header(default=None)) -> dict[str, Any]:
+        return _action(cid, action_id, False, who, None, x_guest_token)
 
     @app.get("/v1/conversations/{cid}/trace")
-    def trace(cid: str, who: str | None = Depends(principal)) -> dict[str, Any]:
-        own(cid, who)
+    def trace(cid: str, who: str | None = Depends(principal),
+              x_guest_token: str | None = Header(default=None)) -> dict[str, Any]:
+        own(cid, who, x_guest_token)
         return eng.trace(cid)
+
+    # --- kill switch (ops) ------------------------------------------------------------------------------
+    @app.post("/v1/ops/writes", dependencies=[Depends(ops)])
+    def set_writes(body: WritesSwitch, x_ops_actor: str = Header(min_length=1)) -> dict[str, Any]:
+        """Stop (or resume) every write, including cards already shown, without a restart; audited."""
+        st.set_writes(body.enabled, x_ops_actor, body.reason)
+        return {"writes_enabled": st.writes_enabled()}
 
     # --- handoff queue (ops) ----------------------------------------------------------------------------
     @app.get("/v1/handoffs", dependencies=[Depends(ops)])

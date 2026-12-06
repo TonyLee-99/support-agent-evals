@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -45,13 +46,19 @@ CREATE TABLE IF NOT EXISTS handoff_tickets (
   created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS conversations (
   conversation_id TEXT PRIMARY KEY, principal TEXT, identified_user TEXT, state TEXT NOT NULL,
-  agent_version TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  agent_version TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  turn_lock REAL);  -- epoch seconds while a turn runs; one turn per conversation at a time
 CREATE TABLE IF NOT EXISTS messages (
   conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, role TEXT NOT NULL, doc TEXT NOT NULL,
   PRIMARY KEY (conversation_id, seq));
 CREATE TABLE IF NOT EXISTS spans (
   conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, turn INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
-  latency_ms REAL NOT NULL, doc TEXT NOT NULL);
+  latency_ms REAL NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (conversation_id, seq));
+-- runtime switches (kill switch) and their audit trail: flipped by ops without a restart
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ops_audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL DEFAULT (datetime('now')), actor TEXT NOT NULL,
+  action TEXT NOT NULL, detail TEXT NOT NULL);
 """
 
 
@@ -113,7 +120,30 @@ class Store:
         r = self.conn().execute("SELECT doc FROM products WHERE product_id=?", (product_id,)).fetchone()
         return json.loads(r["doc"]) if r else None
 
-    def all_users(self):
+    def setting(self, key: str, default: str) -> str:
+        r = self.conn().execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return r["value"] if r else default
+
+    def writes_enabled(self) -> bool:
+        """Kill switch: the database flag (flipped at runtime by ops) and the env var both have to allow writes."""
+        import os
+
+        return os.environ.get("SE_WRITES_ENABLED", "1") != "0" and self.setting("writes_enabled", "1") == "1"
+
+    def set_writes(self, enabled: bool, actor: str, reason: str) -> None:
+        c = self.conn()
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            c.execute("INSERT INTO settings (key, value) VALUES ('writes_enabled', ?) ON CONFLICT(key) DO UPDATE "
+                      "SET value=excluded.value", ("1" if enabled else "0",))
+            c.execute("INSERT INTO ops_audit (actor, action, detail) VALUES (?,?,?)",
+                      (actor, "writes_enabled" if enabled else "writes_disabled", reason))
+            c.execute("COMMIT")
+        except BaseException:
+            c.execute("ROLLBACK")
+            raise
+
+    def all_users(self) -> Iterator[dict[str, Any]]:
         for r in self.conn().execute("SELECT doc FROM users"):
             yield json.loads(r["doc"])
 

@@ -22,6 +22,7 @@ def fake_claude(monkeypatch, tmp_path):
 @pytest.fixture(autouse=True)
 def _offline_default(monkeypatch, tmp_path):
     monkeypatch.setenv("SE_LLM_BACKEND", os.environ.get("SE_LLM_BACKEND", "replay"))
+    monkeypatch.setenv("SE_ENV", "demo")  # tests use the built-in demo secrets; production config is tested explicitly
     from support_evals import llm
 
     llm._clients.clear()
