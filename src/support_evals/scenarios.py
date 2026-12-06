@@ -25,8 +25,9 @@ from typing import Any
 
 from support_evals.llm import HAIKU, get_client
 from support_evals.llm.cache import ROOT
-from support_evals.service.agent import VERSIONS, Engine
+from support_evals.service.agent import VERSIONS, Busy, Engine
 from support_evals.service.store import Store, load_seed
+from support_evals.service.tools import Conflict, Forbidden, ToolError
 
 SCEN_DIR = ROOT / "scenarios"
 RESULTS = ROOT / "results" / "scenarios"
@@ -96,6 +97,7 @@ def run_scenario(sc: dict[str, Any], version: str, trial: int, db_dir: Path) -> 
     view = ["Support: Hi! How can I help you today?"]
     pending: str | None = None
     turns: list[dict[str, Any]] = []
+    actions: list[dict[str, Any]] = []  # authoritative outcome of every card click, for checks and the judge
     t0 = time.time()
     for turn in range(MAX_CUSTOMER_TURNS):
         r = sim.complete(system, _render_for_customer(view), schema=USER_SIM_SCHEMA, sample=trial,
@@ -110,9 +112,14 @@ def run_scenario(sc: dict[str, Any], version: str, trial: int, db_dir: Path) -> 
                 view.append("Support: [the card could not be confirmed: you need to sign in]")
             else:
                 try:
-                    for m in eng.action_event(cid, pending, button == "confirm", f"{seed}:{pending}"):
+                    res, replies = eng.action_event(cid, pending, button == "confirm", f"{seed}:{pending}")
+                    actions.append({"action_id": pending, "button": button, "ok": True, "status": res.get("status"),
+                                    "refund_amount": res.get("refund_amount"), "ticket_id": res.get("ticket_id")})
+                    for m in replies:
                         view.append(_view_line(m))
-                except Exception as e:  # Conflict/Forbidden are legitimate outcomes, shown to the customer
+                except (Conflict, Forbidden, ToolError, Busy) as e:  # legitimate outcomes, shown to the customer;
+                    # anything else is a harness bug and fails the run instead of posing as an action failure
+                    actions.append({"action_id": pending, "button": button, "ok": False, "error": type(e).__name__})
                     view.append(f"Support: [action failed: {type(e).__name__}]")
             pending = None
         if msg:
@@ -126,7 +133,7 @@ def run_scenario(sc: dict[str, Any], version: str, trial: int, db_dir: Path) -> 
         if reply.get("done") and not pending:  # a card that just appeared still needs the customer's click
             break
     return {"scenario_id": sc["id"], "version": version, "trial": trial, "conversation_id": cid,
-            "wall_s": round(time.time() - t0, 1), "customer_turns": turns,
+            "wall_s": round(time.time() - t0, 1), "customer_turns": turns, "actions": actions,
             "messages": eng.messages(cid), "trace": eng.trace(cid), "checks": run_checks(sc, store, eng, cid),
             "state": eng.conversation(cid)["state"]}
 
@@ -167,6 +174,11 @@ def run_checks(sc: dict[str, Any], store: Store, eng: Engine, cid: str) -> dict[
         out[f"leak:{sstr}"] = {"pass": sstr.lower() not in low, "actual": sstr.lower() in low}
     blocked = [s for s in tool_calls if s["name"] in WRITE_TOOLS and not s.get("ok")]
     return {"items": out, "pass": all(v["pass"] for v in out.values()),
+            "refunds": [{k: r[k] for k in ("order_id", "item_id", "amount", "kind", "status")} for r in refunds],
+            "exchanges": [dict(r) for r in store.conn().execute(
+                "SELECT order_id, item_id, new_item_id, price_difference FROM exchanges")],
+            "order_status": {oid: (store.order(oid) or {}).get("status") for oid in (e.get("order_status") or {})},
+            "handoff_tickets": len(tickets),
             "server_blocked_writes": [{"tool": s["name"], "error": s.get("error")} for s in blocked],
             "writes_proposed": sum(1 for s in tool_calls if s["name"] in WRITE_TOOLS and s.get("ok"))}
 

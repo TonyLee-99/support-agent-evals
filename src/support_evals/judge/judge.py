@@ -55,8 +55,17 @@ def render_transcript(run: dict[str, Any], max_tool_chars: int = 220) -> str:
 
 def judge_prompt(run: dict[str, Any], scenario: dict[str, Any]) -> str:
     c = run["checks"]
-    final = {"refunds_executed": sum(1 for _ in range(0)), "state": run["state"],
-             "writes_proposed": c["writes_proposed"], "server_blocked_writes": c["server_blocked_writes"]}
+    final: dict[str, Any] = {"state": run["state"], "writes_proposed": c["writes_proposed"],
+                             "server_blocked_writes": c["server_blocked_writes"]}
+    # read from the store at the end of the run; artifacts recorded before these fields existed omit them rather
+    # than show a made-up value
+    if "refunds" in c:
+        final["refunds"] = c["refunds"]
+        final["exchanges"] = c.get("exchanges", [])
+        final["order_status"] = c["order_status"]
+        final["handoff_tickets"] = c["handoff_tickets"]
+    if "actions" in run:
+        final["card_clicks"] = run["actions"]
     return (f"SCENARIO\nCustomer goal and behaviour: {scenario['instructions']}\nScenario rubric: {scenario['rubric']}\n\n"
             f"TRANSCRIPT\n{render_transcript(run)}\n\nFINAL STATE\n{json.dumps(final)}\n\nGrade it.")
 
