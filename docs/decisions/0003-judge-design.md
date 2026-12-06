@@ -6,4 +6,4 @@
 
 **Rejected.** (a) Judge-only scoring: unverifiable and self-referential (Claude grading Claude). (b) Reporting kappa alone: at n=10 kappa is unstable; raw agreement + CI + the disagreement list are more honest.
 
-**Consequences.** Neither grader is a human support expert; a human re-grade is listed as an owner follow-up. Codex authored half the scenarios and also grades: agreement is also split by scenario author.
+**Consequences.** Neither grader is a human support expert; a human re-grade (by me) is listed as a follow-up. Codex authored half the scenarios and also grades: agreement is also split by scenario author.

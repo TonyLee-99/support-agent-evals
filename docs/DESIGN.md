@@ -131,7 +131,7 @@ flag, on dev, k=1 (budget permitting k=2).
 - Calibration: 30 conversations sampled stratified by (deterministic pass/fail x category) with seed 7. Graders:
   me and codex, each blind to the judge's output and to each other; the judge (claude-sonnet) grades the same 30.
   Report Cohen's kappa + raw agreement, bootstrap CIs, and every disagreement. Neither grader is a human customer
-  support expert; this is stated, and an owner re-grade is listed as a follow-up.
+  support expert; this is stated, and a human re-grade by me is listed as a follow-up.
 
 ## 8. Offline / CI story
 

@@ -1,4 +1,6 @@
-"""Claude through the headless Claude Code CLI (owner's subscription; there is no API key on this machine).
+"""Claude through the headless Claude Code CLI (`claude -p`, billed to a subscription rather than per token).
+
+This is the $0 path for evaluation runs; the Messages API backend (anthropic_api.py) is the metered one.
 
 Each call strips Claude Code's own system prompt, tools, MCP servers and settings, so the request is only our
 system prompt + our prompt. Structured output uses `--json-schema` (the CLI validates and returns

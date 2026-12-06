@@ -35,7 +35,7 @@ invalid-output rate and the cost per simulation before the test run.
 Before the test run, the agent files' sha256 are written to `results/agent_freeze_r3.json` and committed.
 
 ## Amendment 1 (2026-11-11, before any round-3 test-split run): free go/no-go gate on dev
-Owner rule: no API money for the test run until a $0 dev check passes.
+Rule: no API money for the test run until a $0 dev check passes.
 - Dev comparison: `policy_agent_r3` vs `llm_agent` on the 40 `devplus` tasks (`results/splits/devplus.json`:
   the 30 dev tasks + 10 more from tau2's train split, none in the frozen test set), k=2, both on the same
   interface (subscription CLI, JSON wrapper - the only $0 path), at most 4 concurrent `claude -p`.
