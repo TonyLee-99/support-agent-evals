@@ -50,10 +50,23 @@ def load_split(name: str) -> list[str]:
         return json.loads((SPLITS_DIR / "dev.json").read_text())["task_ids"]
     if name == "devplus":
         return json.loads((SPLITS_DIR / "devplus.json").read_text())["task_ids"]
+    if name == "heldout74":
+        return json.loads((SPLITS_DIR / "heldout74.json").read_text())["task_ids"]
     if name == "train_rest":
         dev = set(load_split("dev"))
         return [i for i in official_splits()["train"] if i not in dev]
     raise ValueError(name)
+
+
+def make_heldout74() -> dict:
+    """Round-4 evaluation pool: the 40 frozen test tasks + the 34 train tasks no agent in this repo has run
+    (train minus devplus). devplus stays the only tuning pool."""
+    tasks = load_tasks()
+    devplus = set(load_split("devplus"))
+    fresh = [i for i in official_splits()["train"] if i not in devplus]
+    ids = sorted(fresh + load_split("test"), key=int)
+    return {"source": "split_tasks.json['test'] + (split_tasks.json['train'] - devplus)", "task_ids": ids,
+            "fresh_train": fresh, "task_sha256": {i: task_hash(tasks[i]) for i in ids}}
 
 
 def first_n(split: str, n: int) -> list[str]:

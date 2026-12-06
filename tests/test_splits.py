@@ -24,3 +24,13 @@ def test_subset_knob_is_prefix_of_frozen_order():
     order = json.loads((ROOT / "results/splits/test_order.json").read_text())
     assert first_n("test", 10) == sorted(order["order"][:10], key=int) == order["task_ids"]
     assert set(first_n("test", 40)) == set(official_splits()["test"])
+
+
+def test_heldout74_is_test_plus_never_run_train():
+    from support_evals.bench.splits import load_split, make_heldout74
+
+    pool = load_split("heldout74")
+    assert len(pool) == 74 and len(set(pool)) == 74
+    assert set(load_split("test")) <= set(pool)
+    assert not set(load_split("devplus")) & set(pool)
+    assert make_heldout74()["task_ids"] == pool  # frozen file == recomputation from tau2's split file
