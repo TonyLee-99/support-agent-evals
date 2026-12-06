@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 import sys
@@ -17,6 +18,7 @@ import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 from typing import Any
 
 from support_evals.llm.cache import ROOT
@@ -85,6 +87,19 @@ def run_one(task, trial: int, args) -> dict[str, Any]:
     return d
 
 
+SOURCE_FILES = ("bench/agents.py", "prompts.py", "bench/emulation.py", "bench/provider.py", "bench/metrics.py",
+                "bench/run.py", "llm/claude_cli.py", "llm/__init__.py")
+
+
+def source_sha256() -> str:
+    """One hash of the code that decides what a simulation does; a resumed run must have the same one."""
+    h = hashlib.sha256()
+    base = Path(__file__).resolve().parents[1]
+    for f in SOURCE_FILES:
+        h.update(f.encode() + (base / f).read_bytes())
+    return h.hexdigest()[:16]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", required=True)
@@ -149,7 +164,8 @@ def main(argv: list[str] | None = None) -> int:
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
     # A run id is one configuration: resuming it with another agent, model or interface would silently mix arms.
     want = {"agent": args.agent, "split": args.split, "agent_model": args.model, "user_model": args.user_model,
-            "nl_judge_model": args.judge_model, "interface": args.interface, "max_steps": args.max_steps}
+            "nl_judge_model": args.judge_model, "interface": args.interface, "max_steps": args.max_steps,
+            "backend_arg": args.backend, "tau2_commit": TAU2_COMMIT, "source_sha256": source_sha256()}
     clash = {k: (meta[k], v) for k, v in want.items() if k in meta and meta[k] != v}
     if clash:
         raise SystemExit(f"{args.run_id} was recorded with a different configuration {clash}; use a new --run-id")
@@ -163,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
                     else "anthropic Messages API (respond tool, cached system prefix; CLI fallback over budget)"),
         "cli_version": cli_version(),
         "tau2_commit": TAU2_COMMIT, "max_steps": args.max_steps, "domain": "retail",
+        "backend_arg": args.backend, "source_sha256": want["source_sha256"],
     })
     meta_path.write_text(json.dumps(meta, indent=1))
     print(f"{args.run_id}: {len(todo)} simulations to run ({len(done)} already done)", flush=True)

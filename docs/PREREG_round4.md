@@ -131,4 +131,7 @@ maximum is 15.0 pts and the mean 7.6 (`results/power.json` `aa_summary`). The pi
 - **No verdict from an incomplete run.** `report.py round4` now reports `incomplete` (with the missing, duplicate
   and unplanned cells) instead of a verdict unless every planned (task, trial) cell is a kept simulation or an
   agent-caused error scored 0. Both round-4 recipes fail if either parallel worker fails.
+- **Resume identity.** A run id now also records and checks the `--backend`, the tau2 commit and one hash of the
+  agent, prompt, adapter, provider, metric, driver and CLI-client sources; a resume with any of them changed is
+  refused (`bench/run.py` re-hashed in the freeze for this change).
 - Hypotheses, arms, tasks, trials, statistics and decision rules are unchanged from amendments 1 and 2.

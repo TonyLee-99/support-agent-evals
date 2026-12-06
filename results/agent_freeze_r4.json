@@ -9,7 +9,7 @@
   "src/support_evals/bench/metrics.py": "8915d4ccc76277b00f5a77d1ac71c6047dca73307a40014706c9ad49dd5e6072",
   "results/splits/devplus.json": "7bcf03c44d07067dcc84aa3fff5b5b03a47886d7649bb032f1d2897e29f2719c",
   "results/splits/heldout74.json": "b17621c6f571584ed9f22fc9ebcd8abd0bedfccde0b9db69ae2878f3587f7a41",
-  "src/support_evals/bench/run.py": "1f4cae613ca53b2c32c094b13f27d4bf8795f8b997277a448c155994ce53a8a4",
+  "src/support_evals/bench/run.py": "9af3f877fb7f32eca46f7ddf4dcb94329c10863080f531816fde23256c059ea3",
   "src/support_evals/llm/claude_cli.py": "635851148551575e439779511f546711fadabfed0182a076717c0cde26e231dd",
   "src/support_evals/llm/__init__.py": "55f6683e7648384607fb6c713fd864e9fad359028e34c2bece81dcb47a7c7b0e",
   "src/support_evals/report.py": "6a49495b46f90b4ae3b6f44156fd61fcbb818909e60c2b7d24363d7ba18ce559",
@@ -27,6 +27,12 @@
    "src/support_evals/bench/splits.py",
    "Makefile"
   ],
-  "why": "the run driver (trial offsets, retries, missing-data handling), the CLI interface, the analysis and the run recipes were not covered by the original freeze"
+  "why": "the run driver (trial offsets, retries, missing-data handling), the CLI interface, the analysis and the run recipes were not covered by the original freeze",
+  "rehashed_after_round3_review": {
+   "files": [
+    "src/support_evals/bench/run.py"
+   ],
+   "why": "resume now also refuses a changed backend, tau2 commit or source hash; still before any round-4 simulation"
+  }
  }
 }
