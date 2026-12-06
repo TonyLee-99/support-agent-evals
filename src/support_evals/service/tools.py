@@ -254,12 +254,36 @@ class Tools:
                 per_item[old] = round(var["price"] - items[old]["price"], 2)
             diff = round(sum(per_item.values()), 2)
             refund = round(max(0.0, -diff), 2)
+            if diff > 0 and pm.startswith("gift_card"):
+                bal = float((user.get("payment_methods") or {}).get(pm, {}).get("balance") or 0.0)
+                if bal + 1e-9 < diff:
+                    raise ToolError(f"gift card balance ${bal:.2f} does not cover the price difference ${diff:.2f}; "
+                                    "ask for another payment method", "insufficient_funds")
             # the confirmed card binds the money: amount + price difference + order version are in the hash
             payload = {"order_id": oid, "item_ids": item_ids, "new_item_ids": new_ids, "payment_method_id": pm,
                        "amount": refund, "price_difference": diff, "price_difference_by_item": per_item,
                        "order_version": self.store.order_version(oid)}
             return payload, f"Exchange {len(item_ids)} item(s) in {oid}; price difference ${diff:+.2f} via {pm}", refund
         raise ToolError(f"unknown write tool {name}")
+
+    @staticmethod
+    def _charge(c, principal: str, p: dict[str, Any], owed: float, action_id: str) -> None:
+        pm = p["payment_method_id"]
+        if pm.startswith("gift_card"):
+            urow = c.execute("SELECT doc FROM users WHERE user_id=?", (principal,)).fetchone()
+            user = json.loads(urow["doc"])
+            card = (user.get("payment_methods") or {}).get(pm) or {}
+            bal = float(card.get("balance") or 0.0)
+            if bal + 1e-9 < owed:
+                raise Conflict(f"gift card balance ${bal:.2f} no longer covers ${owed:.2f}; propose again")
+            card["balance"] = round(bal - owed, 2)
+            c.execute("UPDATE users SET doc=? WHERE user_id=?", (json.dumps(user), principal))
+            status = "captured"
+        else:
+            status = "pending_shipment"  # card / PayPal is charged when the replacement ships
+        c.execute("INSERT INTO charges (order_id, user_id, amount, payment_method_id, kind, status, action_id) "
+                  "VALUES (?,?,?,?,?,?,?)", (p["order_id"], principal, owed, pm, "exchange_difference", status,
+                                             action_id))
 
     def card_details(self, action_id: str) -> list[str]:
         """What the customer is agreeing to, one line per item, rendered from the *sealed* payload of the pending
@@ -424,6 +448,9 @@ class Tools:
         if tool == "exchange_delivered_order_items":
             for old, new in zip(p["item_ids"], p["new_item_ids"], strict=True):
                 c.execute("INSERT INTO exchanges VALUES (?,?,?,?,?)", (p["order_id"], old, new, diffs[old], action_id))
+            owed = round(sum(diffs.values()), 2)
+            if owed > 0:  # the customer pays the difference: re-check and take it in the same transaction
+                self._charge(c, principal, p, owed, action_id)
             if amount > 0:  # net price difference owed to the customer goes through the same refund ledger
                 c.execute("INSERT INTO refunds (order_id, item_id, user_id, amount, payment_method_id, kind, status,"
                           " action_id) VALUES (?,?,?,?,?,?,?,?)",

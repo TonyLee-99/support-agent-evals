@@ -303,3 +303,89 @@ def test_card_details_stay_out_of_the_model_prompt(client, hdr, llm):
     card = next(x for x in r["replies"] if x["role"] == "confirmation")
     assert card["details"][0].startswith("Return: Bluetooth Speaker (") and "$289.69" in card["details"][0]
     assert all("Return: Bluetooth Speaker" not in p for p in llm.prompts)
+
+
+# --- r3 panel: an exchange paid by gift card ignored the balance and recorded no charge ---------------------------
+def _set_gift_balance(store, user, pm, bal):
+    doc = store.user(user)
+    doc["payment_methods"][pm]["balance"] = bal
+    store.conn().execute("UPDATE users SET doc=? WHERE user_id=?", (json.dumps(doc), user))
+
+
+def _upgrade(tools, pm="gift_card_6566420"):
+    from support_evals.service.tools import Session
+
+    from .conftest import C_O1
+    s = Session(principal=C, conversation_id="conv_gc")
+    return tools.propose(s, "exchange_delivered_order_items", {"order_id": C_O1, "item_ids": ["9970989750"],
+                                                              "new_item_ids": ["1345513440"], "payment_method_id": pm})
+
+
+def test_exchange_gift_card_insufficient_balance_rejected(tools, store):
+    from support_evals.service.tools import ToolError
+    with pytest.raises(ToolError) as e:  # $50 balance, +$86.16 owed
+        _upgrade(tools)
+    assert e.value.code == "insufficient_funds"
+    assert store.conn().execute("SELECT COUNT(*) FROM pending_actions").fetchone()[0] == 0
+
+
+def test_exchange_balance_drop_after_card_conflicts_and_charges_nothing(tools, store):
+    from support_evals.service.tools import Conflict
+    _set_gift_balance(store, C, "gift_card_6566420", 100.0)
+    act = _upgrade(tools)
+    _set_gift_balance(store, C, "gift_card_6566420", 10.0)  # spent elsewhere before the click
+    with pytest.raises(Conflict):
+        tools.confirm(C, act["action_id"], "k")
+    assert store.conn().execute("SELECT COUNT(*) FROM exchanges").fetchone()[0] == 0
+    assert store.conn().execute("SELECT COUNT(*) FROM charges").fetchone()[0] == 0
+    assert store.user(C)["payment_methods"]["gift_card_6566420"]["balance"] == 10.0
+
+
+def test_exchange_upgrade_records_the_charge(tools, store):
+    _set_gift_balance(store, C, "gift_card_6566420", 100.0)
+    act = _upgrade(tools)
+    assert tools.confirm(C, act["action_id"], "k")["status"] == "executed"
+    assert tools.confirm(C, act["action_id"], "k")["replayed"]  # replay takes the money once
+    rows = [dict(r) for r in store.conn().execute("SELECT amount, payment_method_id, status FROM charges")]
+    assert rows == [{"amount": pytest.approx(86.16), "payment_method_id": "gift_card_6566420", "status": "captured"}]
+    assert store.user(C)["payment_methods"]["gift_card_6566420"]["balance"] == pytest.approx(13.84)
+
+
+# --- r3 panel: confirm / decline ran a model turn past the spend cap and had no rate limit ------------------------
+def _return_card(c, hdr, llm, cid):
+    llm.push(tool("return_delivered_order_items", order_id=A_DELIVERED, item_ids=[A_ITEM], payment_method_id=A_PM),
+             say("Please confirm."))
+    r = c.post(f"/v1/conversations/{cid}/messages", json={"text": "return it"}, headers=hdr).json()
+    return next(x for x in r["replies"] if x["role"] == "confirmation")
+
+
+@pytest.mark.parametrize("button", ["confirm", "decline"])
+def test_action_past_spend_cap_executes_without_model_call(monkeypatch, store, llm, button):
+    from support_evals.service.agent import ACTION_DECLINED_TEXT, ACTION_DONE_TEXT
+    c = _app(monkeypatch, store, SE_DAILY_USD_PER_CLIENT="0.0003")  # two scripted calls ($0.0004) cross it
+    hdr = {"X-Session-Token": sign(A)}
+    cid = c.post("/v1/conversations", json={}, headers=hdr).json()["conversation_id"]
+    card = _return_card(c, hdr, llm, cid)
+    assert c.post(f"/v1/conversations/{cid}/messages", json={"text": "hi"}, headers=hdr).status_code == 429
+    n = len(llm.prompts)
+    r = c.post(f"/v1/conversations/{cid}/actions/{card['action_id']}/{button}",
+               headers={**hdr, "Idempotency-Key": "k"})
+    assert r.status_code == 200 and len(llm.prompts) == n  # no model turn past the cap
+    body = r.json()
+    if button == "confirm":
+        assert body["action"]["status"] == "executed" and len(store.refunds()) == 1
+        assert body["replies"][-1]["content"] == ACTION_DONE_TEXT
+    else:
+        assert len(store.refunds()) == 0 and body["replies"][-1]["content"] == ACTION_DECLINED_TEXT
+
+
+def test_confirm_and_decline_are_rate_limited(monkeypatch, store, llm):
+    c = _app(monkeypatch, store, SE_RATE_BURST=3, SE_RATE_PER_MIN=1)
+    hdr = {"X-Session-Token": sign(A)}
+    cid = c.post("/v1/conversations", json={}, headers=hdr).json()["conversation_id"]  # 1 token
+    card = _return_card(c, hdr, llm, cid)  # 2 tokens
+    assert c.post(f"/v1/conversations/{cid}/actions/act_none/decline", headers=hdr).status_code != 429  # 3
+    n = len(llm.prompts)
+    r = c.post(f"/v1/conversations/{cid}/actions/{card['action_id']}/confirm", headers={**hdr, "Idempotency-Key": "k"})
+    assert r.status_code == 429 and "Retry-After" in r.headers
+    assert len(store.refunds()) == 0 and len(llm.prompts) == n  # refused before anything executes

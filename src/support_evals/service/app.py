@@ -209,11 +209,12 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
             raise HTTPException(429, str(e), headers={"Retry-After": "3600"}) from None
         return {"replies": out, "state": eng.conversation(cid)["state"]}
 
-    def _action(cid: str, action_id: str, confirmed: bool, who: str | None, key: str | None,
+    def _action(request: Request, cid: str, action_id: str, confirmed: bool, who: str | None, key: str | None,
                 guest_token: str | None) -> dict[str, Any]:
         own(cid, who, guest_token)
         if who is None:
             raise HTTPException(401, "sign in to confirm actions")
+        rate_limit(request, who)  # same bucket as messages; refused before anything executes
         if confirmed and not key:
             raise HTTPException(400, "Idempotency-Key header required")
         try:
@@ -225,15 +226,15 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
         return {"action": result, "replies": out, "state": eng.conversation(cid)["state"]}
 
     @app.post("/v1/conversations/{cid}/actions/{action_id}/confirm")
-    def confirm(cid: str, action_id: str, who: str | None = Depends(principal),
+    def confirm(cid: str, action_id: str, request: Request, who: str | None = Depends(principal),
                 idempotency_key: str | None = Header(default=None),
                 x_guest_token: str | None = Header(default=None)) -> dict[str, Any]:
-        return _action(cid, action_id, True, who, idempotency_key, x_guest_token)
+        return _action(request, cid, action_id, True, who, idempotency_key, x_guest_token)
 
     @app.post("/v1/conversations/{cid}/actions/{action_id}/decline")
-    def decline(cid: str, action_id: str, who: str | None = Depends(principal),
+    def decline(cid: str, action_id: str, request: Request, who: str | None = Depends(principal),
                 x_guest_token: str | None = Header(default=None)) -> dict[str, Any]:
-        return _action(cid, action_id, False, who, None, x_guest_token)
+        return _action(request, cid, action_id, False, who, None, x_guest_token)
 
     @app.get("/v1/conversations/{cid}/trace")
     def trace(cid: str, who: str | None = Depends(principal), x_guest_token: str | None = Header(default=None),

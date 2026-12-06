@@ -52,6 +52,8 @@ SCHEMA_BY_NAME = {s["function"]["name"]: s for s in SCHEMAS}
 LLM_DOWN_TEXT = "Sorry, I'm having trouble right now. I'm handing this conversation to a human agent."
 CAPACITY_TEXT = ("We're answering a lot of customers right now. Please send your message again in a minute; "
                  "nothing has been changed on your account.")
+ACTION_DONE_TEXT = "Done. The card above shows what was changed."
+ACTION_DECLINED_TEXT = "Okay, I haven't changed anything."
 TOO_LONG_TEXT = "This conversation has become long, so I'm handing it to a human agent who will continue it."
 
 
@@ -269,10 +271,12 @@ class Engine:
         with self.turn_lock(cid) as token:
             return self._user_message(cid, text, token)
 
+    def _over_spend(self, conv: dict[str, Any]) -> bool:
+        return self.config is not None and \
+            self.client_spend_24h(conv["client_key"]) >= self.config.daily_usd_per_client
+
     def _check_limits(self, conv: dict[str, Any]) -> None:
-        if self.config is None:
-            return
-        if self.client_spend_24h(conv["client_key"]) >= self.config.daily_usd_per_client:
+        if self._over_spend(conv):
             raise Limited("model spend limit for this client reached; try again later")
 
     def _user_message(self, cid: str, text: str, token: str | None = None) -> list[dict[str, Any]]:
@@ -331,6 +335,12 @@ class Engine:
             # no model turn on a conversation a human owns
             msg = {"role": "assistant", "content": "This refund needs a specialist's approval. A human agent will "
                                                    "review it and continue this conversation."}
+            self._append(cid, msg)
+            return res, [msg]
+        if self._over_spend(self.conversation(cid)):
+            # the click is the customer's decision and needs no model; past the spend cap it is still executed and
+            # its result returned, but the reply is fixed text instead of a model turn
+            msg = {"role": "assistant", "content": ACTION_DONE_TEXT if confirmed else ACTION_DECLINED_TEXT}
             self._append(cid, msg)
             return res, [msg]
         return res, self._run(cid, turn, token)

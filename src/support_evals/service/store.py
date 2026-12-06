@@ -57,6 +57,10 @@ CREATE TABLE IF NOT EXISTS spans (
   conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, turn INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
   latency_ms REAL NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (conversation_id, seq));
 -- runtime switches (kill switch) and their audit trail: flipped by ops without a restart
+CREATE TABLE IF NOT EXISTS charges (
+  charge_id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL, user_id TEXT NOT NULL, amount REAL NOT NULL,
+  payment_method_id TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, action_id TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));  -- money the customer owes (exchange to a pricier variant)
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ops_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL DEFAULT (datetime('now')), actor TEXT NOT NULL,
