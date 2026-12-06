@@ -4,10 +4,14 @@ import json, os, sys
 args = sys.argv[1:]
 prompt = sys.stdin.read()
 mode = os.environ.get("FAKE_CLAUDE_MODE", "ok")
+if "--system-prompt" in args:  # the real client must never put the system prompt on argv
+    print("system prompt on argv", file=sys.stderr)
+    sys.exit(2)
+system = open(args[args.index("--system-prompt-file") + 1]).read() if "--system-prompt-file" in args else None
 log = os.environ.get("FAKE_CLAUDE_LOG")
 if log:
     with open(log, "a") as fh:
-        fh.write(json.dumps({"args": args, "prompt": prompt, "cwd": os.getcwd()}) + "\n")
+        fh.write(json.dumps({"args": args, "prompt": prompt, "system": system, "cwd": os.getcwd()}) + "\n")
 if mode == "limit":
     print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "result": "Claude AI usage limit reached|1762850000"}))
     sys.exit(1)

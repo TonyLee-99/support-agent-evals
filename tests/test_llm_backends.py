@@ -1,10 +1,11 @@
 import json
+from pathlib import Path
 
 import httpx
 import pytest
 
 from support_evals.llm.anthropic_api import AnthropicClient
-from support_evals.llm.base import ReplayMiss
+from support_evals.llm.base import LLMError, ReplayMiss
 from support_evals.llm.cache import DiskCache, cache_key
 from support_evals.llm.claude_cli import ClaudeCLIClient, UsageLimitError
 from support_evals.llm.replay import ReplayClient
@@ -35,8 +36,11 @@ def test_claude_cli_isolated_command_and_cache(fake_claude, tmp_path):
     assert len(calls) == 1  # second call served from cache
     args = calls[0]["args"]
     for flag in ("--tools", "--strict-mcp-config", "--setting-sources", "--no-session-persistence",
-                 "--disable-slash-commands", "--system-prompt"):
+                 "--disable-slash-commands", "--system-prompt-file"):
         assert flag in args
+    assert "--system-prompt" not in args and "SYS" not in args  # system prompt via a file, never argv (ps)
+    assert calls[0]["system"] == "SYS"
+    assert not Path(args[args.index("--system-prompt-file") + 1]).exists()  # removed after the call
     assert args[args.index("--tools") + 1] == "" and args[args.index("--setting-sources") + 1] == ""
     assert calls[0]["prompt"] == "PROMPT"  # prompt goes via stdin, not argv
     assert calls[0]["cwd"].endswith(".llm_sandbox")
@@ -84,9 +88,13 @@ def test_anthropic_backend_shape_caching_and_ledger(tmp_path, monkeypatch):
     assert r.structured == {"message": "hi"} and seen["key"] == "test-key"
     assert seen["body"]["system"][0]["cache_control"] == {"type": "ephemeral"}
     assert seen["body"]["tool_choice"] == {"type": "auto"} and seen["body"]["model"] == "claude-haiku-5-5"
-    rec = json.loads((tmp_path / "ledger.jsonl").read_text())
+    rows = [json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]
+    calls = [x for x in rows if x.get("kind", "call") == "call"]
+    assert len(calls) == 1 and [x["kind"] for x in rows if "kind" in x] == ["reserve", "release"]
+    rec = calls[0]
     # 1000*0.10 + 200*0.50 + 5000*0.01 per million
     assert abs(rec["usd"] - 0.00025) < 1e-9 and rec["project"] == "support-agent-evals"
+    assert abs(sum(x["usd"] for x in rows) - rec["usd"]) < 1e-9  # the reservation nets out exactly
     assert "test-key" not in (tmp_path / "ledger.jsonl").read_text()
     assert all("test-key" not in f.read_text() for f in (tmp_path / "c").glob("*.jsonl"))
 
@@ -110,6 +118,45 @@ def test_anthropic_budget_cap_falls_back(tmp_path, monkeypatch):
     from support_evals.llm.budget import BudgetExceeded
     with pytest.raises(BudgetExceeded):
         _api(tmp_path, handler).complete("S", "P2")
+
+
+def test_budget_reserve_concurrent(tmp_path):
+    """Check-then-act race: 20 workers at once against a cap that fits 5 reservations -> exactly 5 pass."""
+    import threading
+
+    from support_evals.llm import budget
+
+    path, ok, refused = tmp_path / "ledger.jsonl", [], []
+    path.write_text(json.dumps({"project": "other", "usd": 0.5}) + "\n")
+    start = threading.Barrier(20)
+
+    def worker():
+        start.wait()
+        try:
+            ok.append(budget.reserve(0.1, path, cap=1.0))
+        except budget.BudgetExceeded:
+            refused.append(1)
+
+    ts = [threading.Thread(target=worker) for _ in range(20)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert len(ok) == 5 and len(refused) == 15
+    assert budget.total_usd(path) <= 1.0 + 1e-9
+    assert budget.project_usd(path) == (pytest.approx(0.5), 0)  # reservations are not counted as calls
+
+
+def test_failed_api_call_releases_reservation(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+
+    def handler(req):
+        return httpx.Response(400, json={"error": "bad request"})
+
+    with pytest.raises(LLMError):
+        _api(tmp_path, handler).complete("S", "P")
+    from support_evals.llm import budget
+    assert budget.total_usd(tmp_path / "ledger.jsonl") == pytest.approx(0.0)
 
 
 def test_api_model_restricted_to_haiku():

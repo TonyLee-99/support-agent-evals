@@ -14,6 +14,7 @@ import json
 import os
 import random
 import subprocess
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -52,6 +53,18 @@ def process_slot():
             time.sleep(0.2 + random.random() * 0.3)
 
 
+@contextmanager
+def _system_file(system: str):
+    """The system prompt in a private (0600) temp file, removed after the call."""
+    fd, name = tempfile.mkstemp(prefix="se_sys_", suffix=".txt")
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(system)
+        yield Path(name)
+    finally:
+        os.unlink(name)
+
+
 def is_usage_limit(text: str) -> bool:
     t = text.lower()
     return any(s in t for s in ("usage limit", "rate limit", "limit reached", "resets at", "out of extra usage", "hit your",
@@ -74,12 +87,13 @@ class ClaudeCLIClient:
         self.strict_replay = strict_replay
         self.live_calls = 0
 
-    def _cmd(self, system: str, schema: dict[str, Any] | None) -> list[str]:
+    def _cmd(self, system_file: Path, schema: dict[str, Any] | None) -> list[str]:
+        # The system prompt goes through a 0600 file, not argv: argv is visible to every user on the machine (ps).
         cmd = [
             "claude", "-p",
             "--model", self.model,
             "--output-format", "json",
-            "--system-prompt", system,
+            "--system-prompt-file", str(system_file),
             "--tools", "",
             "--strict-mcp-config",
             "--setting-sources", "",
@@ -106,9 +120,9 @@ class ClaudeCLIClient:
             out: dict[str, Any] = {}
             stderr = ""
             try:
-                with process_slot():
+                with process_slot(), _system_file(system) as sf:
                     t0 = time.time()
-                    proc = subprocess.run(self._cmd(system, schema), input=prompt, cwd=SANDBOX,
+                    proc = subprocess.run(self._cmd(sf, schema), input=prompt, cwd=SANDBOX,
                                           capture_output=True, text=True, timeout=self.timeout_s)
                 stderr = proc.stderr
                 out = json.loads(proc.stdout) if proc.stdout.strip() else {}
