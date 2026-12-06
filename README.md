@@ -156,7 +156,9 @@ It goes stale when the prompt, the model, the rendered requests or the parser ch
 ### Judge calibration (n=40: every baseline and v1 scenario conversation)
 Judge vs each of two model graders (a fresh Claude grader and ChatGPT): 90% agreement (CI 80-98%), kappa 0.79
 (CI 0.56-0.95); the graders agree 100% with each other, which more likely reflects shared model judgement than
-ground truth. No human labels yet (`results/judge_calibration.json`).
+ground truth. No human labels yet (`results/judge_calibration.json`). Provenance gap: the committed ChatGPT
+log (`results/judge_calibration/grader_b_codex.log`) is from the earlier 10-item run; the log of the 40-item run
+behind `grader_b.json` was not kept.
 Known defect in these recorded grades: the judge's FINAL STATE always said `refunds_executed: 0` (a bug, fixed
 in the code since; the judge now gets refunds, exchanges and card clicks from the store). The scores above were not
 re-graded. At least one verdict changed because of it: baseline S011 failed goal handling only because "the final
