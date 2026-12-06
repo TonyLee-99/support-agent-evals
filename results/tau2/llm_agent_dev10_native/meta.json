@@ -1,0 +1,66 @@
+{
+ "run_id": "llm_agent_dev10_native",
+ "agent": "llm_agent",
+ "split": "dev",
+ "task_ids": [
+  "3",
+  "19",
+  "21",
+  "23",
+  "44",
+  "50",
+  "88",
+  "91",
+  "99",
+  "103"
+ ],
+ "trials": [
+  0
+ ],
+ "agent_model": "claude-haiku-5-5",
+ "user_model": "claude-haiku-5-5",
+ "nl_judge_model": "claude-haiku-5-5",
+ "interface": "native",
+ "backend": "anthropic Messages API, native tool_use (tools + system cached)",
+ "cli_version": "2.1.316 (Claude Code)",
+ "tau2_commit": "c06b07dd7c4d4ec61ba6ff9bcdf0b15dd7ef36d4",
+ "max_steps": 100,
+ "domain": "retail",
+ "adapter_stats": {
+  "native:user:cached": 22,
+  "native:user:calls": 88,
+  "native:agent:cached": 42,
+  "native:agent:calls": 176,
+  "native:agent:parallel_tool_calls": 2,
+  "native:unknown:cached": 1,
+  "native:unknown:calls": 5,
+  "native:user:live": 66,
+  "native:agent:live": 134,
+  "native:agent:text_dropped_with_tool": 7,
+  "native:unknown:live": 4,
+  "unknown:calls": 3,
+  "unknown:live": 2,
+  "unknown:cached": 1,
+  "unknown:first_json_object": 1
+ },
+ "errors": [
+  {
+   "task_id": "19",
+   "trial": 0,
+   "error": "JSONDecodeError('Expecting value: line 1 column 1 (char 0)')",
+   "tb": "Projects/support-agent-evals/third_party/tau2-bench/src/tau2/evaluator/evaluator.py\", line 227, in evaluate_simulation\n    nl_reward_info = NLEvaluator.calculate_reward(\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/Projects/support-agent-evals/third_party/tau2-bench/src/tau2/evaluator/evaluator_nl_assertions.py\", line 42, in calculate_reward\n    nl_assertions_checks = cls.evaluate_nl_assertions(\n                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/Projects/support-agent-evals/third_party/tau2-bench/src/tau2/evaluator/evaluator_nl_assertions.py\", line 123, in evaluate_nl_assertions\n    result_data = json.loads(assistant_message.content)\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/.local/share/uv/python/cpython-3.12.15-macos-aarch64-none/lib/python3.12/json/__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/.local/share/uv/python/cpython-3.12.15-macos-aarch64-none/lib/python3.12/json/decoder.py\", line 338, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/.local/share/uv/python/cpython-3.12.15-macos-aarch64-none/lib/python3.12/json/decoder.py\", line 356, in raw_decode\n    raise JSONDecodeError(\"Expecting value\", s, err.value) from None\njson.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)\n"
+  },
+  {
+   "task_id": "44",
+   "trial": 0,
+   "error": "JSONDecodeError('Expecting value: line 1 column 1 (char 0)')",
+   "tb": "Projects/support-agent-evals/third_party/tau2-bench/src/tau2/evaluator/evaluator.py\", line 227, in evaluate_simulation\n    nl_reward_info = NLEvaluator.calculate_reward(\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/Projects/support-agent-evals/third_party/tau2-bench/src/tau2/evaluator/evaluator_nl_assertions.py\", line 42, in calculate_reward\n    nl_assertions_checks = cls.evaluate_nl_assertions(\n                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/Projects/support-agent-evals/third_party/tau2-bench/src/tau2/evaluator/evaluator_nl_assertions.py\", line 123, in evaluate_nl_assertions\n    result_data = json.loads(assistant_message.content)\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/.local/share/uv/python/cpython-3.12.15-macos-aarch64-none/lib/python3.12/json/__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/.local/share/uv/python/cpython-3.12.15-macos-aarch64-none/lib/python3.12/json/decoder.py\", line 338, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/.local/share/uv/python/cpython-3.12.15-macos-aarch64-none/lib/python3.12/json/decoder.py\", line 356, in raw_decode\n    raise JSONDecodeError(\"Expecting value\", s, err.value) from None\njson.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)\n"
+  },
+  {
+   "task_id": "19",
+   "trial": 0,
+   "error": "JSONDecodeError('Extra data: line 1 column 1366 (char 1365)')",
+   "tb": "      ^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/Projects/support-agent-evals/third_party/tau2-bench/src/tau2/runner/simulation.py\", line 142, in run_simulation\n    reward_info = evaluate_simulation(\n                  ^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/Projects/support-agent-evals/third_party/tau2-bench/src/tau2/evaluator/evaluator.py\", line 227, in evaluate_simulation\n    nl_reward_info = NLEvaluator.calculate_reward(\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/Projects/support-agent-evals/third_party/tau2-bench/src/tau2/evaluator/evaluator_nl_assertions.py\", line 42, in calculate_reward\n    nl_assertions_checks = cls.evaluate_nl_assertions(\n                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/Projects/support-agent-evals/third_party/tau2-bench/src/tau2/evaluator/evaluator_nl_assertions.py\", line 123, in evaluate_nl_assertions\n    result_data = json.loads(assistant_message.content)\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/.local/share/uv/python/cpython-3.12.15-macos-aarch64-none/lib/python3.12/json/__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/lizhengtao/.local/share/uv/python/cpython-3.12.15-macos-aarch64-none/lib/python3.12/json/decoder.py\", line 341, in decode\n    raise JSONDecodeError(\"Extra data\", s, end)\njson.decoder.JSONDecodeError: Extra data: line 1 column 1366 (char 1365)\n"
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+{
+ "run_id": "native_smoke",
+ "agent": "llm_agent",
+ "split": "dev",
+ "task_ids": [
+  "3"
+ ],
+ "trials": [
+  0
+ ],
+ "agent_model": "claude-haiku-5-5",
+ "user_model": "claude-haiku-5-5",
+ "nl_judge_model": "claude-haiku-5-5",
+ "interface": "native",
+ "backend": "anthropic Messages API, native tool_use (tools + system cached)",
+ "cli_version": "2.1.316 (Claude Code)",
+ "tau2_commit": "c06b07dd7c4d4ec61ba6ff9bcdf0b15dd7ef36d4",
+ "max_steps": 100,
+ "domain": "retail",
+ "adapter_stats": {
+  "native:user:live": 4,
+  "native:user:calls": 4,
+  "native:agent:live": 7,
+  "native:agent:calls": 7,
+  "native:agent:parallel_tool_calls": 2,
+  "native:unknown:live": 1,
+  "native:unknown:calls": 1
+ },
+ "errors": []
+}
