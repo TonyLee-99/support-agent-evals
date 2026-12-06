@@ -101,11 +101,20 @@ def test_round4_status_is_honest():
 
 def test_confirm_gate_and_guard_replay():
     c = j("confirm_gate_reanalysis.json")
+    flat = " ".join(README.split())
     cats = c["categories"]
     assert f"fired {c['fires']} times in {c['sims_with_a_fire']} of 119" in README
-    assert f"reads {c['fires_where_fixed_rule_reads_a_yes']} of the {c['fires']} as consent" in README
-    assert f"{cats['yes_rejected_by_r2_negation_regex']} were the negation regex" in README
-    assert f"{cats['yes_already_used_by_an_earlier_write (r2: one yes = one write)']} were second writes" in README
+    yes = [r for r in c["rows"] if r["fixed_rule_is_yes"]]
+    caught = [r for r in c["rows"] if not r["fixed_rule_is_yes"]]
+    assert len(yes) == c["fires_where_fixed_rule_reads_a_yes"]
+    assert f"{len(yes)} of the {c['fires']} blocked a write the customer had approved" in flat
+    regex = sum(r["category"] == "yes_rejected_by_r2_negation_regex" for r in yes)
+    second = sum(r["category"].startswith("yes_already_used") for r in yes)
+    assert regex + second == len(yes) and regex + len(caught) == cats["yes_rejected_by_r2_negation_regex"]
+    assert f"{regex} were the negation regex" in flat and f"{second} were second writes" in flat
+    assert len(caught) == 1 and "One was a real catch: in test task " \
+        f"{caught[0]['task_id']}, trial {caught[0]['trial']}" in flat
+    assert "caught no unconsented write" not in flat  # contradicted by the row above
     g = j("round4/guard_replay_llm_agent_devplus_k2.json")
     assert f"block {g['blocked_wrong_writes']} of the\n{g['wrong_writes']} wrong writes" in README
     assert f"over {g['n_sims']} recorded dev simulations" in README
@@ -162,3 +171,11 @@ def test_named_tests_exist():
     src = "".join(p.read_text() for p in (ROOT / "tests").rglob("test_*.py"))
     missing = [n for n in names if f"def {n}(" not in src]
     assert names and not missing, missing
+
+
+def test_judge_refund_field_flip_is_disclosed():
+    rows = [json.loads(x) for x in (ROOT / "results/scenarios/scen_baseline_20/judged.jsonl").read_text().splitlines()]
+    s011 = next(r for r in rows if r["scenario_id"] == "S011")
+    assert s011["judge"]["goal_handling"] == "fail" and "refunds_executed 0" in s011["judge"]["rationale"]
+    flat = " ".join(README.split())
+    assert "baseline S011 failed goal handling only because" in flat and "read 40%, not 35%" in flat

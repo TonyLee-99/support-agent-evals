@@ -44,7 +44,8 @@ simulator and grader are all `claude-haiku-5-5`, so scores are not leaderboard-c
 | malformed tool arguments, tool crash | schema validation; every call gets a result | `test_tool_args_never_500`, `test_unexpected_tool_exception_is_contained` |
 | model down or slow | per-turn deadline -> fixed reply + human handoff; confirm result survives | `test_llm_error_hands_off`, `test_turn_deadline`, `test_confirm_result_survives_llm_failure`, `test_model_path_exception_hands_off` |
 | provider brownout piles up slow calls | bounded model concurrency; when full, a fast "try again" with no handoff | `test_slow_calls_do_not_hand_off_healthy_conversations` |
-| guest scripts thousands of chats | per-client rate limit (IP for guests) and 24 h model-spend cap, 429 before any model call | `test_rate_limit_429_before_any_llm_call`, `test_daily_spend_cap_per_client` |
+| guest scripts thousands of chats | per-client rate limit (IP for guests) and 24 h model-spend cap on messages, confirm and decline; a message past the cap gets 429 before any model call, a click past it still executes with a fixed reply | `test_rate_limit_429_before_any_llm_call`, `test_daily_spend_cap_per_client`, `test_confirm_and_decline_are_rate_limited`, `test_action_past_spend_cap_executes_without_model_call` |
+| exchange to a pricier variant paid by gift card | balance checked at the card and again inside the write transaction; the difference is charged once and recorded | `test_exchange_gift_card_insufficient_balance_rejected`, `test_exchange_balance_drop_after_card_conflicts_and_charges_nothing`, `test_exchange_upgrade_records_the_charge` |
 | budget used up or backend misconfigured | the served backend is the validated one; no silent fallback to another backend | `test_prod_serves_configured_backend_without_cli_fallback` |
 | guest reads someone else's chat or card details | guest token per conversation; guest reads redacted | `test_guest_conversation_needs_guest_token`, `test_guest_reads_redacted` |
 | prompt injection in a tool result | quarantined, role markers escaped, traced | `test_tool_output_injection_is_quarantined_and_traced`, `test_forged_tool_result_marker_escaped` |
@@ -113,10 +114,12 @@ malformed agent tool calls (INC-9), and scoring them as failures gives -1.7 pts,
 (`results/power.json`). The pilot was within noise.
 Since then every comparison is sized first (MDE at 80% power) and the decision rule is written down before it runs.
 
-**What the confirmation gate actually did.** It fired 34 times in 22 of 119 policy-agent simulations, and each
-time the customer's last message contained a yes (the fixed rule reads 33 of the 34 as consent): 16 were the negation regex misreading words like "change" or "instead",
-18 were second writes approved together with the first (`results/confirm_gate_reanalysis.json`). It made
-customers confirm twice; it caught no unconsented write. The fix binds consent to the order listed in the message
+**What the confirmation gate actually did.** It fired 34 times in 22 of 119 policy-agent simulations
+(`results/confirm_gate_reanalysis.json`). 33 of the 34 blocked a write the customer had approved: 15 were the
+negation regex misreading words like "change" or "instead", 18 were second writes approved together with the
+first. One was a real catch: in test task 100, trial 2, the agent tried to return the hiking boots while the
+customer was still undecided ("hmm, I'm not sure about the deck material"); the gate blocked it, the agent asked,
+and the customer then approved. So: 1 useful block, 33 cases of making customers confirm twice. The fix binds consent to the order listed in the message
 the customer answered; replaying the new write guard over 80 recorded dev simulations shows it would block 0 of the
 11 wrong writes, because those were wrong choices the customer approved
 (`results/round4/guard_replay_llm_agent_devplus_k2.json`). Round 4 measures whether it costs successes.
@@ -156,7 +159,11 @@ Judge vs each of two model graders (a fresh Claude grader and ChatGPT): 90% agre
 ground truth. No human labels yet (`results/judge_calibration.json`).
 Known defect in these recorded grades: the judge's FINAL STATE always said `refunds_executed: 0` (a bug, fixed
 in the code since; the judge now gets refunds, exchanges and card clicks from the store). The scores above were not
-re-graded, so treat them as grades given with one wrong input.
+re-graded. At least one verdict changed because of it: baseline S011 failed goal handling only because "the final
+state shows refunds_executed 0", while the store had the $196.15 return; without it the baseline judge pass would
+read 40%, not 35%. Baseline C047 also cites the field but fails anyway on invented tool failures. The two model
+graders in the calibration saw no final-state block, so some judge-vs-grader disagreements (S011 is one of the 4)
+measure this bug rather than the judge.
 
 ### Cost
 Anthropic API (Haiku 5.5), all rounds: 5,665 calls, $2.59 list price including discarded runs, from the committed

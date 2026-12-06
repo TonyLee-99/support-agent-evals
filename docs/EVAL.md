@@ -68,10 +68,12 @@ and the A/A floor and the MDE are now computed before a run is sized.
 
 ### 4.3 What the confirmation gate actually blocked
 The round-2 gate fired 34 times in 22 of the 119 policy-agent simulations (`results/confirm_gate_reanalysis.json`).
-In all 34 the customer's last message contained an explicit yes: 16 were rejected by the negation regex (it
-treated "change", "instead" and "actually" as negations: "Yes, please confirm the change for W9583042" was not a
-yes) and 18 were second writes that the customer had approved together with the first ("one yes = one write").
-The gate made customers confirm twice; it did not catch an unconsented write. Fixed in `bench/agents.py`:
+33 of the 34 blocked a write the customer had approved: 15 were rejected by the negation regex (it treated
+"change", "instead" and "actually" as negations: "Yes, please confirm the change for W9583042" was not a yes) and
+18 were second writes that the customer had approved together with the first ("one yes = one write"). One fire
+(test task 100, trial 2; `fixed_rule_is_yes: false`) was a real catch: the agent proposed a return while the
+customer was still undecided about another item, and approved it only after the gate made the agent ask. So the
+gate blocked one unconsented write and made customers confirm twice 33 times. Fixed in `bench/agents.py`:
 retractions count only where they start a sentence or negate the go-ahead, and consent is bound to the order
 listed in the message the customer answered, so one yes covers the actions listed with it. The published round-2
 numbers were produced with the old gate.
