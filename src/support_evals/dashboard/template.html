@@ -54,10 +54,11 @@ if (t && D.power && D.round3) {
   const r4s = [r4.E1_positive_control, r4.E3_write_guard].map((e) => e ? e.status : "-");
   card("span12", `<h2>Verdict: no measured lift for the policy agent</h2><table>
     <tr><th>round</th><th>question</th><th class="n">paired pass^1 diff [95% CI]</th><th>reading</th></tr>
-    <tr><td>pilot, 10 test tasks x 2</td><td>policy agent vs tau2 default</td><td class="n">${sgn(pw.pilot_test10.diff, 0)} [${sgn(pw.pilot_test10.ci95[0], 0)}, ${sgn(pw.pilot_test10.ci95[1], 0)}]</td><td>sign test p = ${pw.pilot_test10.sign_test_p_two_sided}; A/A noise up to ${(100 * pw.aa_summary.max_abs_diff_full).toFixed(1)} pts. Retracted.</td></tr>
+    <tr><td>pilot, 10 test tasks x 2</td><td>policy agent vs tau2 default</td><td class="n">${sgn(pw.pilot_test10.diff, 0)} [${sgn(pw.pilot_test10.ci95[0], 0)}, ${sgn(pw.pilot_test10.ci95[1], 0)}]</td><td>sign test p = ${pw.pilot_test10.sign_test_p_two_sided}; with no real difference this design shows +15 or more ${(100 * pw.pilot_design_null["share_diff_ge_+15pts"]).toFixed(1)}% of the time. Retracted.</td></tr>
     <tr><td>round 2, 40 test tasks x 3</td><td>same</td><td class="n">${sgn(c.diff)} [${sgn(c.ci95[0])}, ${sgn(c.ci95[1])}]</td><td>no lift; MDE ${(100 * pw.round2_test_40x3.mde_80).toFixed(1)} pts at 80% power</td></tr>
     <tr><td>round 3, $0 dev gate</td><td>revised policy agent (dev, CLI)</td><td class="n">${sgn(g["paired_pass^1"].diff)} [${sgn(g["paired_pass^1"].ci95[0])}, ${sgn(g["paired_pass^1"].ci95[1])}]</td><td>${g.verdict}: no API test run</td></tr>
-    <tr><td>round 4 (preregistered)</td><td>positive control; code-level write guard</td><td class="n">${r4s.join(" / ")}</td><td>MDE ${(100 * pw.E1_design.mde_80).toFixed(0)} pts each</td></tr>
+    <tr><td>round 4, E1 (headline)</td><td>Sonnet vs Haiku: can the harness see a stronger model?</td><td class="n">${r4s[0]}</td><td>MDE ${(100 * pw.E1_design.mde_80).toFixed(0)} pts</td></tr>
+    <tr><td>round 4, E3 (predicted null)</td><td>code write guard on 34 never-run tasks x 2: does it cost successes?</td><td class="n">${r4s[1]}</td><td>MDE ${(100 * pw.E3_amended.mde_80).toFixed(0)} pts</td></tr>
     </table><div class="note">Simulated customers (tau2's LLM user simulator). Every number is read from results/*.json at build time.</div>`);
 }
 if (t) {
@@ -78,7 +79,7 @@ if (sc && sc.scen_v1_20) {
   const vn = sc.scen_v3_20 ? "v3" : "v1", v = sc["scen_" + vn + "_20"], base = sc.scen_baseline_20;
   card("span4 kpi", `<div class="l">own scenarios - deterministic checks (${vn})</div>
     <div class="v">${pct(v.all.deterministic_pass.rate)}</div>
-    <div class="d">baseline ${pct(base.all.deterministic_pass.rate)} · n=${v.all.deterministic_pass.n} (10 self + 10 codex-blind)</div>
+    <div class="d">baseline ${pct(base.all.deterministic_pass.rate)} · n=${v.all.deterministic_pass.n} (10 self-written + 10 written blind by ChatGPT)</div>
     <div class="note">Refund counts, order states, forbidden tools, data-leak strings. Not an LLM score.</div>`);
 }
 
@@ -99,7 +100,7 @@ function bars(rows, title, note) {
 if (t) {
   const rows = [];
   ["pass^1", "pass^2", "pass^3"].filter((k) => t.runs.baseline[k]).forEach((k) => ["baseline", "policy_agent"].forEach((n) => {
-    const s = t.runs[n][k]; if (s) rows.push({label: `${n === "baseline" ? "baseline" : "policy agent"} ${k}`, v: s.mean, lo: s.ci95[0], hi: s.ci95[1], color: n === "baseline" ? "#c9c2b4" : "#0f766e"});
+    const s = t.runs[n][k]; if (s) rows.push({label: `${n === "baseline" ? "baseline" : "policy agent"} ${k}`, v: s.mean, lo: s.ci95[0], hi: s.ci95[1], color: n === "baseline" ? "#c9c2b4" : "#7b8794"});
   }));
   card("span6", bars(rows, "tau2-bench retail (official test split)", "Whiskers: 95% bootstrap CI over tasks. Small n: read the CI, not the bar."));
 }
@@ -107,7 +108,7 @@ if (sc) {
   const rows = [];
   [["scen_baseline_20", "baseline"], ["scen_v1_20", "v1"], ["scen_v2_20", "v2 (lessons)"], ["scen_v3_20", "v3 (interface fix)"]].forEach(([r, l]) => {
     if (!sc[r]) return; const d = sc[r].all.deterministic_pass;
-    rows.push({label: `service ${l}`, v: d.rate, lo: d.ci95[0], hi: d.ci95[1], color: l === "baseline" ? "#c9c2b4" : "#0f766e"});
+    rows.push({label: `service ${l}`, v: d.rate, lo: d.ci95[0], hi: d.ci95[1], color: l === "baseline" ? "#c9c2b4" : "#7b8794"});
     const j = sc[r].all.judge_pass; if (j) rows.push({label: `  judge ${l}`, v: j.rate, lo: j.ci95[0], hi: j.ci95[1], color: "#8fb9b2"});
   });
   card("span6", bars(rows, "Own scenarios by agent version", "Deterministic checks (dark) and LLM judge (light). Same 20 scenarios each version."));

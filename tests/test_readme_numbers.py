@@ -69,12 +69,20 @@ def test_pilot_power_and_aa_floor():
         in README
     assert f"sign test p = {pil['sign_test_p_two_sided']}" in README
     assert f"{pil['tasks_better']} tasks better,\n{pil['tasks_worse']} worse" in README
+    flat = " ".join(README.split())
     assert f"up to {p1(pw['aa_summary']['max_abs_diff_full'])} pts" in README
-    assert f"on {pct(pw['aa_summary']['mean_share_abs_diff_ge_15pts_n10'])} of random 10-task subsets" in README
+    assert f"({p1(pw['aa_summary']['mean_abs_diff_full'])} pts on average)" in flat
+    # the null for the pilot's own design (10 tasks, k=2 per arm), not the single-trial A/A share
+    nd = pw["pilot_design_null"]
+    assert "k=2 trials per arm" in nd["design"]
+    assert f"+15 or more {p1(nd['share_diff_ge_+15pts'])}% of the time" in README
+    assert f"+15 pts or more in {p1(nd['share_diff_ge_+15pts'])}% of experiments, and |diff| >= 15 in " \
+           f"{p1(nd['share_abs_diff_ge_15pts'])}%" in flat
+    assert "28% of random 10-task subsets" not in README  # the single-trial figure quoted for a 2-trial design
     assert f"+{p1(pw['round2_test_40x3']['mde_80'])} pts at 80% power" in README
     assert f"below ~{p1(pw['round2_test_40x3']['mde_80'])} pts" in README
-    assert pw["E1_design"]["mde_80"] == pw["E3_design"]["mde_80"]
-    assert f"MDE {half_up(100 * pw['E1_design']['mde_80'])} pts each" in README
+    assert f"| MDE {half_up(100 * pw['E1_design']['mde_80'])} pts (" in README
+    assert f"| MDE {half_up(100 * pw['E3_amended']['mde_80'])} pts; a no-harm check" in README
 
 
 def test_round3_gate():
@@ -105,6 +113,13 @@ def test_interface_counts():
     t = j("interface_summary.json")["_test40_total"]
     assert f"retried {t['agent_invalid_retried']} invalid agent outputs and mapped {t['unwrapped_agent']} agent and " \
            f"{t['unwrapped_user_sim']} simulator replies" in README
+
+
+def test_test_runs_were_api_only():
+    f = j("interface_summary.json")["_test40_cli_fallback"]
+    assert f["cli_fallback_calls"] == 0 and f["api_calls_logged"] == f["live_calls"]
+    assert f"all {f['live_calls']:,} of their live model calls have a row in the API call log (0 fell back" in \
+        " ".join(README.replace(">", " ").split())
 
 
 def test_cost_from_committed_call_log():

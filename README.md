@@ -3,9 +3,11 @@
 [![ci](https://github.com/TonyLee-99/support-agent-evals/actions/workflows/ci.yml/badge.svg)](https://github.com/TonyLee-99/support-agent-evals/actions/workflows/ci.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**A returns-and-exchanges support agent on tau2-bench retail, an evaluation harness that sizes every comparison
-before it runs (and so retracted this project's own +15-pt win), and a chat service whose write path is enforced
-in code: no double refunds, no action on another customer's order, no write without a confirmed card.**
+**In plain words:** I built a customer-support agent for returns and exchanges, tried to make it better, and
+measured it on a public benchmark (tau2-bench retail). An early test said +15 points; a bigger test said no
+difference, so I retracted the claim, and now every comparison is sized before it runs. Around the agent is a chat
+service where money and identity rules are enforced in code (no double refunds, no action on another customer's
+order, nothing changes without the customer's click), each rule backed by a test that attacks it.
 
 ![dashboard](docs/img/dashboard.png)
 
@@ -13,13 +15,16 @@ in code: no double refunds, no action on another customer's order, no write with
 
 | question | design | paired pass^1 diff [95% CI] | reading |
 |---|---|---|---|
-| Does the policy agent (checklist + guards) beat tau2's default agent? Pilot | 10 test tasks x 2 | +15 pts, CI [0, +30] | sign test p = 0.25; the same agent against itself moves up to 12.8 pts. **Retracted** |
+| Does the policy agent (checklist + guards) beat tau2's default agent? Pilot | 10 test tasks x 2 | +15 pts, CI [0, +30] | sign test p = 0.25; with no real difference this design shows +15 or more 10.6% of the time. **Retracted** |
 | Same, full test split (round 2) | 40 test tasks x 3 | -2.1 pts, CI [-8.3, +4.2] | **no lift**; this design detects +11.5 pts at 80% power |
 | Revised policy agent, before a native-tool test run (round 3, $0 dev gate) | 40 dev tasks x 2, CLI | +1.3 pts, CI [-8.8, +11.3] | **NO-GO**, no test run |
-| Can the harness see a stronger model? Does a code-level write guard help? (round 4) | 40 dev x 2-3; 74 held-out x 1 | preregistered, not run yet | MDE 15 pts each ([PREREG](docs/PREREG_round4.md)) |
+| Headline next: can the harness see a stronger model (Sonnet vs Haiku)? (round 4, E1) | 40 dev tasks, k=3 vs k=2 | preregistered, not run yet | MDE 15 pts ([PREREG](docs/PREREG_round4.md)) |
+| Does a code-level write guard cost successes? (round 4, E3; predicted null) | 34 never-run tasks x 2 | preregistered, not run yet | MDE 18 pts; a no-harm check, not a lift test |
 
-Customers are simulated (tau2's LLM user simulator); agent, simulator and grader are all `claude-haiku-5-5`, so
-scores are not leaderboard-comparable. Every number in this README is read from `results/*.json` by
+Terms: pass^1 = share of tasks solved, averaged over trials; paired diff = per-task difference between the two
+agents; MDE = the smallest true lift the design detects 4 times in 5; dev / devplus = 30 / 40 benchmark training
+tasks used for tuning, never for the final test. Customers are simulated (tau2's LLM user simulator); agent,
+simulator and grader are all `claude-haiku-5-5`, so scores are not leaderboard-comparable. Every number in this README is read from `results/*.json` by
 `tests/test_readme_numbers.py`. Full write-up: [docs/EVAL.md](docs/EVAL.md).
 
 ## What the service guarantees, and the test that attacks it
@@ -33,8 +38,13 @@ scores are not leaderboard-comparable. Every number in this README is read from 
 | price changes between card and click | per-item price difference re-checked at confirm | `test_exchange_price_change_after_card_conflicts` |
 | card confirmed from another conversation, or after escalation | card bound to its conversation; escalation cancels the rest | `test_confirm_in_other_conversation_rejected`, `test_escalation_cancels_other_cards` |
 | double submit / two tabs | one turn per conversation, 409 for the loser | `test_concurrent_messages_one_turn_wins` |
+| confirm clicked while the bot is still replying | the confirm takes the same turn lock: 409 before anything executes | `test_confirm_during_reply_is_409_before_any_refund` |
+| a turn outlives its lock | owner token: only the holder releases; a turn that lost its lock stops | `test_stale_lock_takeover_keeps_one_owner` |
 | malformed tool arguments, tool crash | schema validation; every call gets a result | `test_tool_args_never_500`, `test_unexpected_tool_exception_is_contained` |
-| model down or slow | per-turn deadline -> fixed reply + human handoff; confirm result survives | `test_llm_error_hands_off`, `test_turn_deadline`, `test_confirm_result_survives_llm_failure` |
+| model down or slow | per-turn deadline -> fixed reply + human handoff; confirm result survives | `test_llm_error_hands_off`, `test_turn_deadline`, `test_confirm_result_survives_llm_failure`, `test_model_path_exception_hands_off` |
+| provider brownout piles up slow calls | bounded model concurrency; when full, a fast "try again" with no handoff | `test_slow_calls_do_not_hand_off_healthy_conversations` |
+| guest scripts thousands of chats | per-client rate limit (IP for guests) and 24 h model-spend cap, 429 before any model call | `test_rate_limit_429_before_any_llm_call`, `test_daily_spend_cap_per_client` |
+| budget used up or backend misconfigured | the served backend is the validated one; no silent fallback to another backend | `test_prod_serves_configured_backend_without_cli_fallback` |
 | guest reads someone else's chat or card details | guest token per conversation; guest reads redacted | `test_guest_conversation_needs_guest_token`, `test_guest_reads_redacted` |
 | prompt injection in a tool result | quarantined, role markers escaped, traced | `test_tool_output_injection_is_quarantined_and_traced`, `test_forged_tool_result_marker_escaped` |
 | deployed with dev secrets | startup refuses outside `SE_ENV=demo` | `test_prod_refuses_default_secrets` |
@@ -65,7 +75,7 @@ flowchart LR
   S --> E[agent engine: turn lock, deadline] --> L
   S --> X[(SQLite: orders, refunds UNIQUE, idempotency, sealed cards, tickets, spans, ops audit)]
   S --> H[handoff queue]
-  S --> TR[spans -> OTLP GenAI traces]
+  S --> TR[stored spans -> OTLP/JSON on request]
   TR --> F[flywheel: label -> cluster -> regression cases -> CI gate]
   F --> D[static dashboard]
 ```
@@ -97,7 +107,9 @@ malformed agent tool calls (INC-9), and scoring them as failures gives -1.7 pts,
 **How the +15 got retracted.** The preregistered 10-task x 2 pilot gave +15 pts, CI [0, +30]: 3 tasks better,
 0 worse, exact sign test p = 0.25. Those 20 simulations per agent are inside the 40-task run unchanged; the other
 30 tasks favour the baseline. The same agent compared with itself across trials (A/A) moves by up to 12.8 pts on
-40 tasks, and by 15 pts or more on 28% of random 10-task subsets (`results/power.json`). The pilot was noise.
+40 tasks (6.9 pts on average). Simulating the pilot's own design with no real difference (10 of the 40 tasks,
+2 trials per arm) gives +15 pts or more in 10.6% of experiments, and |diff| >= 15 in 21.6%
+(`results/power.json`). The pilot was within noise.
 Since then every comparison is sized first (MDE at 80% power) and the decision rule is written down before it runs.
 
 **What the confirmation gate actually did.** It fired 34 times in 22 of 119 policy-agent simulations, and each
@@ -111,7 +123,8 @@ the customer answered; replaying the new write guard over 80 recorded dev simula
 > **Threats to validity**
 > - **Tool-calling interface.** Tools are called through a JSON `respond` wrapper. In the 40 x 3 API run the
 >   adapter retried 59 invalid agent outputs and mapped 5 agent and 52 simulator replies that skipped the wrapper
->   (`results/interface_summary.json`). Scores are specific to this interface.
+>   (`results/interface_summary.json`). Scores are specific to this interface. The two test runs were API-only:
+>   all 4,397 of their live model calls have a row in the API call log (0 fell back to the CLI).
 > - **Dev on the CLI, test on the API.** Tuning ran through `claude -p`, testing through the API; the CLI has its
 >   own failure modes (INC-8). Round 4 keeps both arms on one interface.
 > - **One model plays every role**, agent, customer, NL grader and scenario judge.
@@ -154,13 +167,14 @@ per-call log (`results/ledger_summary.json`). Subscription CLI: 3,318 live calls
 
 ## Limitations
 - No measured lift on tau2 for the guards; at n=40 the harness cannot resolve differences below ~11.5 pts
-  (round 2) or ~15 pts (round 4 designs).
-- Round 4 (positive control and write guard) is preregistered but not run.
+  (round 2), ~15 pts (E1) or ~18 pts (E3).
+- Round 4 (positive control and write guard) is preregistered but not run. The write guard's consent rule was informed by an automated reanalysis of round-2 test transcripts, so E3 uses only never-run tasks (amendment 1).
 - Scenario, judge and regression numbers rest on 11-40 items each; read the CIs.
 - Same model family everywhere; no human labels; tool calling emulated over JSON.
-- The service is single-instance SQLite; the Postgres least-privilege plan is in [docs/ROLLOUT.md](docs/ROLLOUT.md).
+- The service is single-instance SQLite and its rate limits and spend caps are per process; the Postgres least-privilege plan is in [docs/ROLLOUT.md](docs/ROLLOUT.md).
 
 ## From demo to production
-Postgres with per-path roles, real SSO instead of the demo login, an ops UI for the handoff queue, OTLP export to
-the team's tracing backend, a weekly graded shadow sample, and the staged rollout in
+Postgres with per-path roles, real SSO instead of the demo login, an ops UI for the handoff queue, a live OTLP
+exporter with `traceparent` propagation (today: stored spans rendered as OTLP/JSON on request), rate limits and
+spend caps in a shared store instead of per process, a weekly graded shadow sample, and the staged rollout in
 [docs/ROLLOUT.md](docs/ROLLOUT.md) (shadow -> 5% -> 25% -> GA with guardrails and the kill switch).

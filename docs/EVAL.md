@@ -14,7 +14,7 @@ diffs the README against those files and `make check` recomputes the summaries f
 |---|---|---|---|
 | tau2 retail test split | Sierra (benchmark authors) | round-2 final run: 40 tasks x 3 (earlier 10 x 2) | `results/splits/frozen_test.json` (task hashes) + `test_order.json`, committed before any tuning |
 | tau2 dev (30) / devplus (40) | Sierra; subsets of tau2's train split chosen by seed | all tuning, round-3 gate, round-4 positive control | `results/splits/dev.json`, `devplus.json`; disjoint from test |
-| held-out pool (74) | Sierra: 40 test + the 34 train tasks no agent here had run | round-4 write-guard run | `results/splits/heldout74.json` |
+| never-run pool (34) | Sierra: the 34 train tasks no agent here had run | round-4 write-guard run (amendment 1) | `results/splits/heldout74.json` (`fresh_train`) |
 | own scenarios | 50 me, 50 ChatGPT via codex, blind to the agent prompt and code (`scenarios/PROVENANCE.md`) | 20 run (10 + 10) | holdout 20 + 20 drawn before any agent ran (`holdout.json`) |
 | judge calibration | every baseline + v1 scenario conversation | 40 items | whole population, seed-7 order |
 | regression cases | mined from labelled dev failures + 5 safety seeds | 17 service + 6 tau2 cases | dev sources only (a test enforces it) |
@@ -53,14 +53,16 @@ grader's model and the LLM transport. No leaderboard comparability is claimed.
 Paired pass^1 -2.1 pts, CI [-8.3, +4.2]; 6 tasks better, 7 worse, 27 same. pass^2 -3.3 [-14.2, +7.5]; pass^3
 -5.3 [-18.4, +10.5] (38 tasks). Scoring the two simulations lost to malformed agent tool calls (INC-9) as failures
 gives -1.7 [-8.3, +5.0]. **No lift.** What this design could have seen (`results/power.json`): MDE at 80% power
-11.5 pts; power for a +10 lift 0.69. The CI rules out a lift larger than +4.2 pts for these guards on this model.
+11.5 pts; power for a +10 lift 0.69. The result is inconsistent with a lift above about +4 pts for these guards on this model.
 
 ### 4.2 The 10-task pilot that looked like a win
 The first preregistered run (10 tasks x 2, `results/tau2_test10_summary.json`) gave +15 pts, CI [0, +30]: 3 tasks
 better, 0 worse, an exact sign test p = 0.25. Its 20 simulations per agent are reused unchanged inside the 40-task
 run (same cache keys), and the other 30 tasks favour the baseline slightly. The same agent against itself (trial
-vs trial, A/A) moves by up to 12.8 pts on the full 40 tasks, and on random 10-task subsets |A/A| >= 15 pts in 28%
-of draws (`results/power.json`). The pilot was inside the noise floor; reporting it as a lift was the mistake,
+vs trial, A/A) moves by up to 12.8 pts on the full 40 tasks (6.9 on average). For the pilot's own design
+(10 of the 40 tasks, 2 trials per arm, no real difference) a lift of +15 pts or more appears in 10.6% of
+simulated experiments and |diff| >= 15 in 21.6% (`results/power.json` `pilot_design_null`; an earlier version
+quoted 28%, the single-trial figure). The pilot was inside the noise floor; reporting it as a lift was the mistake,
 and the A/A floor and the MDE are now computed before a run is sized.
 
 ### 4.3 What the confirmation gate actually blocked
@@ -84,7 +86,10 @@ an action it had not taken, so they are missing not at random; scored as failure
 ### 4.5 Round 4: can the harness see a real difference, and does a code-level write guard help? (`docs/PREREG_round4.md`)
 - E1 positive control: tau2's default agent with Sonnet vs Haiku, same CLI interface, devplus (Haiku k=3 vs
   Sonnet k=2). MDE 15 pts.
-- E3 write guard: tau2's default agent with vs without `write_guard`, 74 held-out tasks x 1. MDE 15 pts.
+- E3 write guard: tau2's default agent with vs without `write_guard`. Amended before any run (amendment 1): the
+  consent rule was informed by an automated reanalysis of round-2 test transcripts, so the 40 test tasks are not
+  clean for this guard; E3 runs on the 34 never-run train tasks x 2 (MDE 18 pts) and is predicted null, a no-harm
+  check. E1 is the round's headline.
 - Status and numbers: `results/round4_summary.json` (`make round4-e1`, `make round4-e3`).
 
 Before any live run, the guard was replayed over the 80 recorded devplus simulations of the default agent
