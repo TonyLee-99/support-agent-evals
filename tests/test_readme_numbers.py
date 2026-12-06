@@ -179,3 +179,24 @@ def test_judge_refund_field_flip_is_disclosed():
     assert s011["judge"]["goal_handling"] == "fail" and "refunds_executed 0" in s011["judge"]["rationale"]
     flat = " ".join(README.split())
     assert "baseline S011 failed goal handling only because" in flat and "read 40%, not 35%" in flat
+
+
+def test_codex1_rescore_of_recorded_grades_is_reproducible_and_reported(tmp_path, monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("rescore", ROOT / "scripts/rescore_scenarios.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    committed = json.loads((ROOT / "results/scenarios/rescore_refund_field.json").read_text())
+    out = tmp_path / "scenarios"
+    out.mkdir()
+    for d in (ROOT / "results/scenarios").glob("scen_*_20"):
+        (out / d.name).symlink_to(d)
+    monkeypatch.setattr(mod, "S", out)
+    mod.main()
+    assert json.loads((out / "rescore_refund_field.json").read_text()) == committed
+    v = committed["versions"]
+    flat = " ".join(README.split())
+    assert f"baseline {round(100 * v['scen_baseline_20']['judge_pass_recorded'])}% -> " \
+           f"{round(100 * v['scen_baseline_20']['judge_pass_if_field_only_fails_flip'])}%" in flat
+    assert all(x["judge_pass_recorded"] == x["judge_pass_if_field_only_fails_flip"]
+               for k, x in v.items() if k != "scen_baseline_20")

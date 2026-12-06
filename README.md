@@ -141,6 +141,13 @@ the customer answered; replaying the new write guard over 80 recorded dev simula
 | scen_v2_20 | 95% | 75% | v1 + prompt lessons from dev failures (rejected by the gate) |
 | scen_v3_20 | 100% | 80% | v1 + fix for the CLI adapter bug INC-8 (shipped) |
 
+Provenance: these conversations were recorded on 2026-11-11 with the harness of that day (before the round-1
+confirm-API change that later broke the harness and was fixed in round 2), and graded with the judge's
+constant-zero refund field. Re-scored from the recorded runs (`scripts/rescore_scenarios.py` ->
+`results/scenarios/rescore_refund_field.json`): judge pass baseline 35% -> 40% if the one grade that failed only
+on that field flips; v1, v2 and v3 unchanged. The recorded runs do not carry the action records the harness now
+writes; a fresh run of the current harness needs the model.
+
 Most of the judge gain is the fix for this project's own adapter bug. Holdout only (n=11), v1 -> v3: 5 -> 8 judge
 passes, 3 better, 0 worse, exact McNemar p = 0.25. Only 2 of the 20 conversations carry a data-leak check (0/2
 failed); `results/scenarios_summary.json`.

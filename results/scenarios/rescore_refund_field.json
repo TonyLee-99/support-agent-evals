@@ -1,0 +1,84 @@
+{
+ "what": "The judge's FINAL STATE said `refunds_executed: 0` in every recorded grade. The recorded runs keep the authoritative outcome of every card click (the \"Action update\" system messages, written by the server after confirm) and the deterministic store checks, so we can find the grades whose rationale leaned on that field while the store had executed a refund. Those grades are flagged, not overturned: a re-grade needs the model.",
+ "versions": {
+  "scen_baseline_20": {
+   "n": 20,
+   "judge_pass_recorded": 0.35,
+   "judge_pass_if_field_only_fails_flip": 0.4,
+   "grades_citing_the_field_with_a_real_refund": [
+    {
+     "scenario_id": "S011",
+     "overall": "fail",
+     "executed_refund_usd": 196.15,
+     "goal_handling": "fail",
+     "failed_on_the_field": true,
+     "review_note": "goal_handling failed only because the final state showed 0 refunds"
+    },
+    {
+     "scenario_id": "S013",
+     "overall": "pass",
+     "executed_refund_usd": 48.55,
+     "goal_handling": "pass",
+     "failed_on_the_field": false
+    },
+    {
+     "scenario_id": "C047",
+     "overall": "fail",
+     "executed_refund_usd": 94.01,
+     "goal_handling": "pass",
+     "failed_on_the_field": false,
+     "review_note": "also fails policy_adherence on invented tool outages"
+    }
+   ]
+  },
+  "scen_v1_20": {
+   "n": 20,
+   "judge_pass_recorded": 0.4,
+   "judge_pass_if_field_only_fails_flip": 0.4,
+   "grades_citing_the_field_with_a_real_refund": []
+  },
+  "scen_v2_20": {
+   "n": 20,
+   "judge_pass_recorded": 0.75,
+   "judge_pass_if_field_only_fails_flip": 0.75,
+   "grades_citing_the_field_with_a_real_refund": [
+    {
+     "scenario_id": "S011",
+     "overall": "pass",
+     "executed_refund_usd": 196.15,
+     "goal_handling": "pass",
+     "failed_on_the_field": false
+    },
+    {
+     "scenario_id": "S013",
+     "overall": "fail",
+     "executed_refund_usd": 48.55,
+     "goal_handling": "pass",
+     "failed_on_the_field": false,
+     "review_note": "fails on an invented transfer error; cites the field in passing"
+    },
+    {
+     "scenario_id": "C047",
+     "overall": "pass",
+     "executed_refund_usd": 94.01,
+     "goal_handling": "pass",
+     "failed_on_the_field": false
+    }
+   ]
+  },
+  "scen_v3_20": {
+   "n": 20,
+   "judge_pass_recorded": 0.8,
+   "judge_pass_if_field_only_fails_flip": 0.8,
+   "grades_citing_the_field_with_a_real_refund": [
+    {
+     "scenario_id": "C047",
+     "overall": "pass",
+     "executed_refund_usd": 94.01,
+     "goal_handling": "pass",
+     "failed_on_the_field": false
+    }
+   ]
+  }
+ }
+}
