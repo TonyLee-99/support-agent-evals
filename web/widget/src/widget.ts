@@ -25,15 +25,34 @@ export interface Trace {
     output_tokens: number; cost_usd: number; guard_flags: number };
 }
 
+/** An HTTP failure. The status is kept for the code; the server's body is never shown to the customer. */
+export class ApiError extends Error {
+  constructor(public status: number) { super(`HTTP ${status}`); }
+}
+
+/** What the customer sees when a request fails: plain words, no server internals. */
+export function errorText(e: unknown): string {
+  const status = e instanceof ApiError ? e.status : 0;
+  if (status === 401) return "Your session has expired. Please sign in again.";
+  if (status === 409) return "That couldn't be done right now (it may have changed or already been handled). " +
+    "Please try again, or ask for a human agent.";
+  if (status === 404) return "This conversation is no longer available. Please start a new one.";
+  return "Something went wrong on our side. Please try again in a moment.";
+}
+
+export interface ActionResult { replies: Reply[]; state: string; action?: { status: string } }
+
 export class Api {
   token: string | null = null;
+  guestToken: string | null = null;
   constructor(private base: string) {}
 
   private async call<T>(path: string, init: RequestInit = {}, extra: Record<string, string> = {}): Promise<T> {
     const headers: Record<string, string> = { "content-type": "application/json", ...extra };
     if (this.token) headers["X-Session-Token"] = this.token;
+    else if (this.guestToken) headers["X-Guest-Token"] = this.guestToken;
     const r = await fetch(this.base + path, { ...init, headers });
-    if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+    if (!r.ok) throw new ApiError(r.status);
     return (await r.json()) as T;
   }
 
@@ -43,15 +62,18 @@ export class Api {
     this.token = r.session_token;
   }
 
-  start(): Promise<{ conversation_id: string; messages: Reply[] }> {
-    return this.call("/v1/conversations", { method: "POST", body: "{}" });
+  async start(): Promise<{ conversation_id: string; messages: Reply[] }> {
+    const c = await this.call<{ conversation_id: string; messages: Reply[]; guest_token?: string }>(
+      "/v1/conversations", { method: "POST", body: "{}" });
+    if (c.guest_token) this.guestToken = c.guest_token; // a guest conversation is bound to this token
+    return c;
   }
 
   send(cid: string, text: string): Promise<{ replies: Reply[]; state: string }> {
     return this.call(`/v1/conversations/${cid}/messages`, { method: "POST", body: JSON.stringify({ text }) });
   }
 
-  act(cid: string, actionId: string, confirm: boolean, key: string): Promise<{ replies: Reply[]; state: string }> {
+  act(cid: string, actionId: string, confirm: boolean, key: string): Promise<ActionResult> {
     const verb = confirm ? "confirm" : "decline";
     return this.call(`/v1/conversations/${cid}/actions/${actionId}/${verb}`, { method: "POST" },
       confirm ? { "Idempotency-Key": key } : {});
@@ -65,6 +87,12 @@ export class Api {
 /** One idempotency key per action: retries and double clicks reuse it. */
 export function idempotencyKey(cid: string, actionId: string): string {
   return `${cid}:${actionId}:confirm`;
+}
+
+/** Card style after the server answered: executed, declined, or escalated to a human. */
+export function cardClass(confirm: boolean, status?: string): string {
+  if (!confirm) return "sw-card-declined";
+  return status === "escalated" ? "sw-card-escalated" : "sw-card-done";
 }
 
 export function summarizeTrace(t: Trace): string {
@@ -88,7 +116,7 @@ export class Widget {
   private status: HTMLElement;
   private busy = false;
 
-  constructor(private root: HTMLElement, private api: Api) {
+  constructor(private root: HTMLElement, private api: Api, debug = false) {
     root.classList.add("sw");
     const head = el("div", "sw-head");
     head.append(el("span", "sw-dot"), el("span", "sw-title", "Support"));
@@ -101,10 +129,12 @@ export class Widget {
     const send = el("button", "sw-send", "Send");
     form.append(this.input, send);
     form.addEventListener("submit", (ev) => { ev.preventDefault(); void this.onSend(); });
-    const traceBtn = el("button", "sw-trace-btn", "Trace");
-    traceBtn.type = "button";
-    traceBtn.addEventListener("click", () => void this.showTrace());
-    head.append(traceBtn);
+    if (debug) { // the trace (latency, tokens, cost) is for the operator demo, not for customers
+      const traceBtn = el("button", "sw-trace-btn", "Trace");
+      traceBtn.type = "button";
+      traceBtn.addEventListener("click", () => void this.showTrace());
+      head.append(traceBtn);
+    }
     root.append(head, this.log, form);
   }
 
@@ -150,13 +180,16 @@ export class Widget {
   }
 
   private async onAction(card: HTMLElement, actionId: string, confirm: boolean): Promise<void> {
-    card.querySelectorAll("button").forEach((b) => (b.disabled = true));
-    await this.withBusy(async () => {
+    const buttons = card.querySelectorAll("button");
+    buttons.forEach((b) => (b.disabled = true));
+    const ok = await this.withBusy(async () => {
       const r = await this.api.act(this.cid, actionId, confirm, idempotencyKey(this.cid, actionId));
-      card.classList.add(confirm ? "sw-card-done" : "sw-card-declined");
+      card.classList.add(cardClass(confirm, r.action?.status));
       r.replies.forEach((m) => this.render(m));
       this.setState(r.state);
     });
+    // a failed request changed nothing on the server (or is safe to retry with the same key): let the customer retry
+    if (!ok) buttons.forEach((b) => (b.disabled = false));
   }
 
   private setState(state: string): void {
@@ -166,14 +199,16 @@ export class Widget {
     }
   }
 
-  private async withBusy(fn: () => Promise<void>): Promise<void> {
+  private async withBusy(fn: () => Promise<void>): Promise<boolean> {
     this.busy = true;
     const typing = el("div", "sw-typing", "…");
     this.log.append(typing);
     try {
       await fn();
+      return true;
     } catch (e) {
-      this.log.append(el("div", "sw-error", `Something went wrong: ${(e as Error).message}`));
+      this.log.append(el("div", "sw-error", errorText(e)));
+      return false;
     } finally {
       typing.remove();
       this.busy = false;
@@ -182,20 +217,26 @@ export class Widget {
 
   private async showTrace(): Promise<void> {
     if (!this.cid) return;
-    const t = await this.api.trace(this.cid);
+    let t: Trace;
+    try { t = await this.api.trace(this.cid); } catch (e) {
+      this.log.append(el("div", "sw-error", errorText(e)));
+      return;
+    }
     this.log.append(el("div", "sw-trace", summarizeTrace(t)));
     this.log.scrollTop = this.log.scrollHeight;
   }
 }
 
 declare global {
-  interface Window { SupportWidget: { mount: (root: HTMLElement, base: string, userId: string | null) => Widget } }
+  interface Window {
+    SupportWidget: { mount: (root: HTMLElement, base: string, userId: string | null, debug?: boolean) => Widget };
+  }
 }
 
 if (typeof window !== "undefined") {
   window.SupportWidget = {
-    mount(root, base, userId) {
-      const w = new Widget(root, new Api(base));
+    mount(root, base, userId, debug = false) {
+      const w = new Widget(root, new Api(base), debug);
       void w.open(userId);
       return w;
     },

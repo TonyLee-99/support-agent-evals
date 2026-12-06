@@ -24,8 +24,9 @@
   <script>
     const root = document.getElementById("support");
     const who = document.getElementById("who");
-    let w = SupportWidget.mount(root, "", who.value || null);
-    who.addEventListener("change", () => { root.replaceChildren(); w = SupportWidget.mount(root, "", who.value || null); });
+    const debug = new URLSearchParams(location.search).has("debug"); // operator view: shows the trace button
+    let w = SupportWidget.mount(root, "", who.value || null, debug);
+    who.addEventListener("change", () => { root.replaceChildren(); w = SupportWidget.mount(root, "", who.value || null, debug); });
   </script>
 </body>
 </html>

@@ -20,7 +20,7 @@ body.demo { margin:0; font: 15px/1.45 "Inter", system-ui, -apple-system, sans-se
 .sw-card-body { margin:6px 0 10px; font-weight:550; }
 .sw-card-row { display:flex; gap:8px; } .sw-card-row button { flex:1; padding:7px; border-radius:7px; cursor:pointer; font-weight:600; }
 .sw-yes { background:var(--brand); color:var(--brand-ink); border:0; } .sw-no { background:#fff; border:1px solid var(--line); }
-.sw-card-done { opacity:.7; border-color:#99d6c9; } .sw-card-declined { opacity:.5; }
+.sw-card-done { opacity:.7; border-color:#99d6c9; } .sw-card-declined { opacity:.5; } .sw-card-escalated { opacity:.7; border-color:#e0c27a; }
 .sw-form { display:flex; gap:8px; padding:12px; border-top:1px solid var(--line); }
 .sw-input { flex:1; padding:10px 12px; border:1px solid var(--line); border-radius:9px; font:inherit; }
 .sw-send { background:var(--ink); color:#fff; border:0; border-radius:9px; padding:0 16px; font-weight:600; cursor:pointer; }
