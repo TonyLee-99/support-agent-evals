@@ -151,7 +151,12 @@ traced to the CLI adapter ([INC-8](docs/INCIDENTS.md)). Regression suite: 17 ser
 a case passes only if all 3 do. Case pass rate v1: 0.71, v2: 0.65, v3: 0.94, broken agent: 0.53; per draw 0.88,
 0.76, 0.98, 0.80 (`results/regression/summary.json`). The gate ships v3 and blocks v1, v2 and the broken agent.
 It goes stale when the prompt, the model, the rendered requests or the parser change. The cases are in-sample
-(mined from the failures v3 fixes) and 11 of 17 are phrase-absence checks: it catches known failure shapes only.
+(mined from the failures v3 fixes) and 11 of 17 properties are phrase-absence checks. Since round 3 every
+service draw must also pass behaviour checks grounded in its transcript: no outage claim without a failed tool
+result, no "has been processed" without an executed action, no empty reply, no order id that is not in the
+transcript (`regress.behaviour`; mutants in `test_codex5_gate_rejects_mutants_the_phrase_checks_missed`). v3,
+replayed offline, passes them unchanged (0.94); the v1, v2 and broken reports predate them (their live cache is
+gone) and were scored with the property checks only. Each case is still one next step, not a whole workflow.
 
 ### Judge calibration (n=40: every baseline and v1 scenario conversation)
 Judge vs each of two model graders (a fresh Claude grader and ChatGPT): 90% agreement (CI 80-98%), kappa 0.79

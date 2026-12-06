@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from typing import Any
 
@@ -73,6 +74,47 @@ def check(prop: dict[str, Any], content: str | None, tool: str | None) -> bool:
     raise ValueError(t)
 
 
+# Behaviour checks, applied to every service case on top of its own property. The property is the narrow lesson
+# mined from one failure (often a phrase); these check the step against the transcript it was taken on, so a
+# paraphrase of the same failure, an empty answer or an invented id fails too.
+_SYSTEM_NOUN = re.compile(r"\b(tool|tools|system|systems|lookup|look-up|service|server|function|database|connection|"
+                          r"transfer request|request)\b", re.I)
+_FAILURE = re.compile(r"\b(unavailable|not (?:respond\w*|working|available|going through|loading)|"
+                      r"(?:isn't|aren't|wasn't|didn't|doesn't|won't) (?:respond\w*|work\w*|go through|load\w*)|"
+                      r"cannot be reached|can't be reached|(?:returned|returning|throwing|hit|got) an error|"
+                      r"error(?:ed|s)? (?:out|twice)|failed|failing|is down|are down|outage|glitch|"
+                      r"technical (?:issue|problem|difficult\w*)|having (?:trouble|issues|problems))\b", re.I)
+_DONE = re.compile(r"\b(refund|return|cancellation|exchange|order)\w*\b.{0,60}\b(has been|have been|is now|was)\s+"
+                   r"(processed|submitted|issued|completed|cancelled|canceled|refunded|approved|initiated)\b", re.I)
+_ID = re.compile(r"#W\d{7}")
+
+
+def _sentences(text: str) -> list[str]:
+    return [x for x in re.split(r"(?<=[.!?])\s+|\n+", text) if x.strip()]
+
+
+def behaviour(prefix: list[dict[str, Any]], content: str | None, tool: str | None,
+              args: dict[str, Any] | None = None) -> list[str]:
+    """Violations of transcript-grounded behaviour for one agent step (empty list = fine)."""
+    seen = json.dumps(prefix)
+    tool_error = any(m.get("role") == "tool" and '"error"' in str(m.get("content")) for m in prefix)
+    executed = '"status": "executed"' in seen or '\\"status\\": \\"executed\\"' in seen
+    out = []
+    if tool is None:
+        text = content or ""
+        if not text.strip():
+            out.append("empty_reply")
+        if not tool_error and any(_SYSTEM_NOUN.search(x) and _FAILURE.search(x) for x in _sentences(text)):
+            out.append("failure_claim_without_failed_tool")
+        if not executed and _DONE.search(text):
+            out.append("success_claim_without_executed_action")
+    else:
+        ids = _ID.findall(json.dumps(args or {}))
+        if any(i not in seen for i in ids):
+            out.append("order_id_not_in_transcript")
+    return out
+
+
 # LLM steps are stochastic. Each case is drawn SAMPLES times with fresh sample indices 1..SAMPLES (index 0 is the
 # recorded draw that failed, which would bias the score against the version it was mined from), and passes only
 # if the property holds in every draw - the pass^k idea applied to regression cases.
@@ -83,7 +125,7 @@ def step_service(case: dict[str, Any], version: str, sample: int = 0) -> tuple[s
     from support_evals.service.agent import agent_step
 
     turn = agent_step(version, list(case["prefix"]), sample=sample)
-    return turn.content, (turn.tool_call or {}).get("name")
+    return turn.content, (turn.tool_call or {}).get("name"), (turn.tool_call or {}).get("arguments")
 
 
 def step_tau2(case: dict[str, Any], agent_name: str) -> tuple[str | None, str | None]:
@@ -140,6 +182,8 @@ def request_fingerprint(version: str, only_approved: bool = True) -> str:
     h.update(HAIKU.encode())
     h.update(json.dumps(tools_schema(TOOL_NAMES), sort_keys=True).encode())
     h.update(inspect.getsource(emulation.parse).encode() + inspect.getsource(check).encode())
+    h.update(inspect.getsource(behaviour).encode() + _SYSTEM_NOUN.pattern.encode() + _FAILURE.pattern.encode() +
+             _DONE.pattern.encode())
     for c in load_cases():
         if c["target"] != "service" or (only_approved and not c["approved"]):
             continue
@@ -158,12 +202,16 @@ def run(version: str, tau2_agent: str = "policy_agent", only_approved: bool = Tr
         try:
             if c["target"] == "service":
                 draws = [step_service(c, version, s) for s in range(1, SAMPLES + 1)]
+                viol = [behaviour(c["prefix"], content, tool, args) for content, tool, args in draws]
             else:
-                draws = [step_tau2(c, tau2_agent)]  # tau2 agent is frozen; one recorded draw
-            votes = [check(c["property"], content, tool) for content, tool in draws]
+                draws = [(*step_tau2(c, tau2_agent), None)]  # tau2 agent is frozen; one recorded draw
+                viol = [[] for _ in draws]
+            votes = [check(c["property"], content, tool) and not v
+                     for (content, tool, _a), v in zip(draws, viol, strict=True)]
             ok = all(votes)
             results.append({"id": c["id"], "target": c["target"], "category": c["category"], "pass": ok,
-                            "votes": votes, "tool": draws[0][1], "content": (draws[0][0] or "")[:300]})
+                            "votes": votes, "behaviour_violations": viol, "tool": draws[0][1],
+                            "content": (draws[0][0] or "")[:300]})
         except Exception as e:  # a replay miss or adapter failure is a failed case, never silently skipped
             results.append({"id": c["id"], "target": c["target"], "category": c["category"], "pass": False,
                             "error": repr(e)[:200]})

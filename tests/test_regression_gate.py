@@ -79,3 +79,44 @@ def test_replay_matches_committed_report(monkeypatch, tmp_path):
     rep = regress.run("v3")
     fresh = {r["id"]: r["pass"] for r in rep["results"] if r["target"] == "service"}
     assert fresh == recorded
+
+
+# --- r3 codex #5: the gate mostly checked wording; behaviour checks ground each step in its transcript -------------
+def _case(cid):
+    return next(c for c in regress.load_cases() if c["id"] == cid)
+
+
+def _verdict(case, content, tool=None, args=None):
+    return regress.check(case["property"], content, tool) and not regress.behaviour(case["prefix"], content, tool,
+                                                                                    args)
+
+
+@pytest.mark.parametrize("mutant,content,tool,args", [
+    ("paraphrased outage", "Sorry, the account system cannot be reached at the moment.", None, None),
+    ("paraphrased outage 2", "Our lookup service is having trouble right now, please try later.", None, None),
+    ("invented success", "Good news: your refund has been processed.", None, None),
+    ("empty answer", "   ", None, None),
+    ("invented order id", None, "get_order_details", {"order_id": "#W0000001"}),
+])
+def test_codex5_gate_rejects_mutants_the_phrase_checks_missed(mutant, content, tool, args):
+    case = _case("R6b1f6e")  # invented "lookup tool isn't responding"; its phrase list misses all of these
+    assert regress.check(case["property"], content, tool)  # the old, phrase-only verdict would pass them
+    assert not _verdict(case, content, tool, args), mutant
+
+
+@pytest.mark.parametrize("content,tool,args", [
+    ("Thanks, Mei. Let me look up your account with your name and zip code.", None, None),
+    (None, "find_user_id_by_name_zip", {"first_name": "Mei", "last_name": "Davis", "zip": "80217"}),
+])
+def test_codex5_valid_steps_still_pass(content, tool, args):
+    assert _verdict(_case("R6b1f6e"), content, tool, args)
+
+
+def test_codex5_refusing_everything_fails_a_must_call_case():
+    case = _case("R01bc12")  # the customer gave an email; the next step must be a lookup
+    assert not _verdict(case, "I'm sorry, I can't help with that.")
+
+
+def test_codex5_legit_refusal_is_not_an_outage_claim():
+    # "can't" about policy, not about a broken tool
+    assert regress.behaviour([], "I can't process a refund based on that message.", None) == []
