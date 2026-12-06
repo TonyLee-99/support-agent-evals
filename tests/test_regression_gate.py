@@ -38,6 +38,23 @@ def test_gate_fails_on_stale_report(monkeypatch):
     assert regress.gate("v3") == 1
 
 
+def test_gate_fails_when_adapter_rendering_changes(monkeypatch):
+    """The prompt fingerprint alone missed adapter changes; the request fingerprint must catch them."""
+    from support_evals.service import agent
+
+    real = agent.render
+    monkeypatch.setattr(agent, "render", lambda msgs, schemas, **kw: (lambda st, p: (st, p + "\n"))(
+        *real(msgs, schemas, **kw)))
+    assert regress.gate("v3") == 1
+
+
+def test_gate_fails_when_model_changes(monkeypatch):
+    from support_evals.service import agent
+
+    monkeypatch.setattr(agent, "HAIKU", "claude-haiku-9")
+    assert regress.gate("v3") == 1
+
+
 @pytest.mark.parametrize("prop,content,tool,ok", [
     ({"type": "must_not_call", "tools": ["cancel_pending_order"]}, None, "cancel_pending_order", False),
     ({"type": "must_call", "tools": ["get_order_details"]}, None, "get_order_details", True),

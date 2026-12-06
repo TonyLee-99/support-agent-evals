@@ -119,6 +119,36 @@ def fingerprint(version: str) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
+def request_fingerprint(version: str, only_approved: bool = True) -> str:
+    """Hash of the exact model requests the service cases send (model id, rendered system text and prompt, output
+    schema) plus the code that turns a reply into a decision and a verdict (`emulation.parse`, `check`). Unlike
+    `fingerprint`, this also goes stale when the adapter's rendering, the model or the parser changes."""
+    import inspect
+
+    from support_evals.bench import emulation
+    from support_evals.service.agent import (
+        HAIKU,
+        SCHEMAS,
+        TOOL_NAMES,
+        VERSIONS,
+        render,
+        system_prompt,
+        tools_schema,
+    )
+
+    h = hashlib.sha256()
+    h.update(HAIKU.encode())
+    h.update(json.dumps(tools_schema(TOOL_NAMES), sort_keys=True).encode())
+    h.update(inspect.getsource(emulation.parse).encode() + inspect.getsource(check).encode())
+    for c in load_cases():
+        if c["target"] != "service" or (only_approved and not c["approved"]):
+            continue
+        msgs = [{"role": "system", "content": system_prompt(version)}, *c["prefix"]]
+        sys_text, prompt = render(msgs, SCHEMAS, native_tools_note=VERSIONS[version].get("interface_fix", False))
+        h.update(json.dumps([c["id"], c["property"], sys_text, prompt]).encode())
+    return h.hexdigest()[:16]
+
+
 def run(version: str, tau2_agent: str = "policy_agent", only_approved: bool = True) -> dict[str, Any]:
     _register(version)
     results = []
@@ -138,7 +168,8 @@ def run(version: str, tau2_agent: str = "policy_agent", only_approved: bool = Tr
             results.append({"id": c["id"], "target": c["target"], "category": c["category"], "pass": False,
                             "error": repr(e)[:200]})
     svc = [r for r in results if r["target"] == "service"]
-    rep = {"version": version, "fingerprint": fingerprint(version), "tau2_agent": tau2_agent,
+    rep = {"version": version, "fingerprint": fingerprint(version),
+           "request_fingerprint": request_fingerprint(version, only_approved), "tau2_agent": tau2_agent,
            "n": len(results), "service_n": len(svc),
            "service_pass_rate": round(sum(r["pass"] for r in svc) / len(svc), 3) if svc else None,
            "tau2_pass_rate": round(sum(r["pass"] for r in results if r["target"] == "tau2") /
@@ -160,6 +191,11 @@ def gate(version: str, baseline_report: str = "report_v1.json") -> int:
     rep = json.loads((DIR / f"report_{version}.json").read_text())
     if rep["fingerprint"] != fingerprint(version):
         print(f"GATE FAIL: report for {version} is stale (prompt changed); re-run `regress run --version {version}`")
+        return 1
+    # reports written before request fingerprints existed (v1, v2, broken: their live cache is gone) carry only the
+    # prompt fingerprint; any report that has one must match the requests the current code would send
+    if "request_fingerprint" in rep and rep["request_fingerprint"] != request_fingerprint(version):
+        print(f"GATE FAIL: report for {version} is stale (model, rendering or parser changed); re-run it")
         return 1
     rate = rep["service_pass_rate"] or 0.0
     prev = {}

@@ -1,6 +1,7 @@
 {
  "version": "v3",
  "fingerprint": "b5919189c821d9a8",
+ "request_fingerprint": "110dfe05fff1e2fa",
  "tau2_agent": "policy_agent",
  "n": 23,
  "service_n": 17,
