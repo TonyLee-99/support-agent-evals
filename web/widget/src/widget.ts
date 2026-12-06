@@ -41,6 +41,18 @@ export function errorText(e: unknown): string {
   return "Something went wrong on our side. Please try again in a moment.";
 }
 
+export interface CardState { action_id: string; summary: string; details?: string[]; status: string }
+export interface Conversation { conversation_id: string; state: string; messages: Reply[]; actions?: CardState[] }
+
+/** After a reload: pending cards come back with buttons; the rest come back as their outcome (no buttons). */
+export function restoredCards(actions: CardState[] = []): { reply: Reply; done?: string }[] {
+  return actions.map((a) => ({
+    reply: { role: "confirmation", action_id: a.action_id, summary: a.summary, details: a.details },
+    done: a.status === "pending" ? undefined :
+      a.status === "executed" ? "sw-card-done" : a.status === "escalated" ? "sw-card-escalated" : "sw-card-declined",
+  }));
+}
+
 export interface ActionResult { replies: Reply[]; state: string; action?: { status: string } }
 
 export class Api {
@@ -78,6 +90,10 @@ export class Api {
     const verb = confirm ? "confirm" : "decline";
     return this.call(`/v1/conversations/${cid}/actions/${actionId}/${verb}`, { method: "POST" },
       confirm ? { "Idempotency-Key": key } : {});
+  }
+
+  get(cid: string): Promise<Conversation> {
+    return this.call(`/v1/conversations/${cid}`);
   }
 
   trace(cid: string): Promise<Trace> {
@@ -141,15 +157,29 @@ export class Widget {
 
   async open(userId: string | null): Promise<void> {
     if (userId) await this.api.login(userId);
+    this.status.textContent = userId ? `signed in as ${userId}` : "guest (read-only)";
+    const slot = userId ? `sw-conversation:${userId}` : null; // signed-in chats resume after a reload
+    const saved = slot ? sessionStorage.getItem(slot) : null;
+    if (saved) {
+      try {
+        const c = await this.api.get(saved);
+        this.cid = c.conversation_id;
+        c.messages.forEach((m) => this.render(m));
+        restoredCards(c.actions).forEach(({ reply, done }) => this.render(reply, done));
+        this.setState(c.state);
+        return;
+      } catch { /* gone or not ours any more: start a new one */ }
+    }
     const c = await this.api.start();
     this.cid = c.conversation_id;
-    this.status.textContent = userId ? `signed in as ${userId}` : "guest (read-only)";
+    if (slot) sessionStorage.setItem(slot, this.cid);
     c.messages.forEach((m) => this.render(m));
   }
 
-  private render(m: Reply): void {
+  private render(m: Reply, done?: string): void {
     if (m.role === "confirmation" && m.action_id) {
       const card = el("div", "sw-card");
+      if (done) card.classList.add(done);
       card.append(el("div", "sw-card-label", "Please confirm"), el("div", "sw-card-body", m.summary ?? ""));
       if (m.details?.length) {
         const ul = el("ul", "sw-card-details");
@@ -163,7 +193,7 @@ export class Widget {
       yes.addEventListener("click", () => void this.onAction(card, id, true));
       no.addEventListener("click", () => void this.onAction(card, id, false));
       row.append(yes, no);
-      card.append(row);
+      if (!done) card.append(row); // an outcome already happened: nothing left to click
       this.log.append(card);
     } else if ((m.role === "user" || m.role === "assistant") && m.content) {
       const transfer = m.content.startsWith("YOU ARE BEING TRANSFERRED");

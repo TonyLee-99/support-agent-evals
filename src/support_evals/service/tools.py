@@ -273,6 +273,23 @@ class Tools:
             return payload, f"Exchange {len(item_ids)} item(s) in {oid}; price difference ${diff:+.2f} via {pm}", refund
         raise ToolError(f"unknown write tool {name}")
 
+    def actions(self, conversation_id: str) -> list[dict[str, Any]]:
+        """Every card of a conversation with its current status, so a client that lost a response (reload, dropped
+        connection) can redraw pending cards and see what already executed. Read-only: nothing here executes."""
+        rows = self.store.conn().execute(
+            "SELECT action_id, tool, summary, status, expires_at, result FROM pending_actions WHERE conversation_id=? "
+            "ORDER BY rowid", (conversation_id,)).fetchall()
+        out = []
+        for r in rows:
+            status = r["status"]
+            if status == "pending" and time.time() > r["expires_at"]:
+                status = "expired"
+            res = json.loads(r["result"]) if r["result"] else None
+            out.append({"action_id": r["action_id"], "tool": r["tool"], "summary": r["summary"],
+                        "details": self.card_details(r["action_id"]), "status": status,
+                        "result": {k: res.get(k) for k in ("status", "refund_amount", "ticket_id")} if res else None})
+        return out
+
     @staticmethod
     def _charge(c, principal: str, p: dict[str, Any], owed: float, action_id: str) -> None:
         pm = p["payment_method_id"]

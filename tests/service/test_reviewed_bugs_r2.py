@@ -447,3 +447,30 @@ def test_codex3_abandoned_call_cost_counts_toward_the_cap(client, hdr, llm, stor
     assert eng.client_spend_24h(key) == pytest.approx(0.0002)  # the late answer's cost is on the books
     names = [s["name"] for s in eng.trace(cid)["spans"]]
     assert "agent_step_abandoned" in names
+
+
+# --- r3 codex #7: a lost response or a reload lost the card --------------------------------------------------------
+def test_codex7_reload_redraws_card_and_lost_response_retry_has_one_effect(client, hdr, llm, store, monkeypatch):
+    cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
+    llm.push(tool("return_delivered_order_items", order_id=A_DELIVERED, item_ids=[A_ITEM], payment_method_id=A_PM),
+             say("Please confirm."))
+    client.post(f"/v1/conversations/{cid}/messages", json={"text": "return it"}, headers=hdr())  # response "lost"
+    acts = client.get(f"/v1/conversations/{cid}", headers=hdr()).json()["actions"]
+    assert len(acts) == 1 and acts[0]["status"] == "pending" and acts[0]["details"][0].startswith("Return:")
+    url = f"/v1/conversations/{cid}/actions/{acts[0]['action_id']}/confirm"
+    key = {**hdr(), "Idempotency-Key": f"{cid}:{acts[0]['action_id']}:confirm"}  # the widget's key for this card
+    llm.push(say("Done."))
+    client.post(url, headers=key)  # executed, but the response is "lost" too
+    after = client.get(f"/v1/conversations/{cid}", headers=hdr()).json()["actions"][0]
+    assert after["status"] == "executed" and after["result"]["refund_amount"] == pytest.approx(289.69)
+    retry = client.post(url, headers=key).json()
+    assert retry["action"]["replayed"] and len(store.refunds()) == 1
+
+
+def test_codex7_expired_card_shows_expired(client, hdr, llm, store):
+    cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
+    llm.push(tool("return_delivered_order_items", order_id=A_DELIVERED, item_ids=[A_ITEM], payment_method_id=A_PM),
+             say("Please confirm."))
+    client.post(f"/v1/conversations/{cid}/messages", json={"text": "return it"}, headers=hdr())
+    store.conn().execute("UPDATE pending_actions SET expires_at=0")
+    assert client.get(f"/v1/conversations/{cid}", headers=hdr()).json()["actions"][0]["status"] == "expired"

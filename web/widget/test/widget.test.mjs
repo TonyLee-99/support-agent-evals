@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Api, ApiError, cardClass, errorText, idempotencyKey, summarizeTrace } from "../dist/widget.mjs";
+import { Api, ApiError, cardClass, errorText, idempotencyKey, restoredCards, summarizeTrace } from "../dist/widget.mjs";
 
 test("idempotency key is stable per action (double click reuses it)", () => {
   assert.equal(idempotencyKey("conv_1", "act_9"), idempotencyKey("conv_1", "act_9"));
@@ -52,4 +52,15 @@ test("escalated confirmation gets its own card style", () => {
   assert.equal(cardClass(true, "executed"), "sw-card-done");
   assert.equal(cardClass(true, "escalated"), "sw-card-escalated");
   assert.equal(cardClass(false, undefined), "sw-card-declined");
+});
+
+test("codex7: after a reload only pending cards get buttons", () => {
+  const r = restoredCards([
+    { action_id: "a1", summary: "Return 1 item", status: "pending" },
+    { action_id: "a2", summary: "Return 1 item", status: "executed" },
+    { action_id: "a3", summary: "Cancel", status: "expired" },
+  ]);
+  assert.deepEqual(r.map((x) => x.done), [undefined, "sw-card-done", "sw-card-declined"]);
+  assert.equal(r[0].reply.action_id, "a1");
+  assert.equal(idempotencyKey("c1", "a1"), "c1:a1:confirm"); // same key as before the reload: no second effect
 });

@@ -194,7 +194,11 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
     def get_conversation(cid: str, who: str | None = Depends(principal),
                          x_guest_token: str | None = Header(default=None)) -> dict[str, Any]:
         conv = own(cid, who, x_guest_token)
-        return {"conversation_id": cid, "state": conv["state"], "messages": visible(cid)}
+        # cards are durable: a reload or a lost response redraws them with their current status (pending,
+        # executed, escalated, declined, expired, cancelled_by_handoff); confirm again with the same
+        # Idempotency-Key and the stored result comes back, never a second effect
+        return {"conversation_id": cid, "state": conv["state"], "messages": visible(cid),
+                "actions": eng.tools.actions(cid)}
 
     @app.post("/v1/conversations/{cid}/messages")
     def post_message(cid: str, body: UserText, request: Request, who: str | None = Depends(principal),
