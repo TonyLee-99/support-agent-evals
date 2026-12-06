@@ -159,5 +159,24 @@
    "tasks_same": 6,
    "p_boot_le_0": 0.2075
   }
+ },
+ "sensitivity_agent_errors_as_failures": {
+  "lost_sims_scored_0": {
+   "baseline": 0,
+   "policy_agent": 0
+  },
+  "paired_pass^1": {
+   "k": 1,
+   "n_tasks": 10,
+   "diff": 0.2,
+   "ci95": [
+    -0.2,
+    0.6
+   ],
+   "tasks_better": 3,
+   "tasks_worse": 1,
+   "tasks_same": 6,
+   "p_boot_le_0": 0.2075
+  }
  }
 }

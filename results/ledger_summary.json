@@ -1,13 +1,23 @@
 {
  "anthropic_api": {
-  "project_usd": 0.4564,
-  "project_calls": 1050,
-  "shared_ledger_total_usd": 0.4564,
-  "cap_usd": 3.5
+  "calls": 5665,
+  "usd": 2.5884,
+  "cap_usd": 3.5,
+  "first": "2026-11-11T07:32:44",
+  "last": "2026-11-11T14:17:24",
+  "source": "results/ledger/anthropic_api_calls.jsonl.gz (tokens and list price per call)",
+  "tau2_api_runs": [
+   "llm_agent_dev10_native",
+   "llm_agent_test10_api",
+   "llm_agent_test40_api",
+   "native_smoke",
+   "policy_agent_test10_api",
+   "policy_agent_test40_api"
+  ]
  },
  "claude_cli_subscription": {
-  "live_calls": 2481,
-  "list_price_equivalent_usd": 2.6222,
-  "note": "subscription; no billing. CLI reports list-price-equivalent cost"
+  "tau2_runs": 16,
+  "tau2_live_calls": 3318,
+  "note": "subscription, not billed; tau2 runs only (scenario, judge and regression calls are not in run metadata)"
  }
 }

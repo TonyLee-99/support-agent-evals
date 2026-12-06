@@ -1,0 +1,12 @@
+{
+ "prereg": "docs/PREREG_round4.md",
+ "freeze": "results/agent_freeze_r4.json",
+ "E1_positive_control": {
+  "question": "Sonnet vs Haiku as tau2's default agent, same CLI interface, devplus",
+  "status": "not run"
+ },
+ "E3_write_guard": {
+  "question": "tau2 default agent + code write guard vs without, 74 held-out tasks",
+  "status": "not run"
+ }
+}

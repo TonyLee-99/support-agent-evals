@@ -1,0 +1,161 @@
+{
+ "baseline_test_k3": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 0
+ },
+ "llm_agent_dev10": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 48
+ },
+ "llm_agent_dev10_native": {
+  "backend": "api",
+  "interface": "native",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 0
+ },
+ "llm_agent_dev30": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 0
+ },
+ "llm_agent_devplus_k2": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 212
+ },
+ "llm_agent_test10_api": {
+  "backend": "api",
+  "interface": "wrapper",
+  "agent_invalid_retried": 1,
+  "unwrapped_agent": 1,
+  "unwrapped_user_sim": 1
+ },
+ "llm_agent_test40_api": {
+  "backend": "api",
+  "interface": "wrapper",
+  "agent_invalid_retried": 31,
+  "unwrapped_agent": 4,
+  "unwrapped_user_sim": 21
+ },
+ "native_smoke": {
+  "backend": "api",
+  "interface": "native",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 0
+ },
+ "pilot_base": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 10
+ },
+ "pilot_policy": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 17
+ },
+ "policy_agent__minus_arg_check_dev10": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 41
+ },
+ "policy_agent__minus_confirm_gate_dev10": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 41
+ },
+ "policy_agent__minus_handoff_dev10": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 41
+ },
+ "policy_agent__minus_identity_gate_dev10": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 41
+ },
+ "policy_agent__minus_planner_dev10": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 55
+ },
+ "policy_agent_dev10": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 41
+ },
+ "policy_agent_dev30": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 0
+ },
+ "policy_agent_r3_dev30": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 0
+ },
+ "policy_agent_r3_devplus_k2": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 241
+ },
+ "policy_agent_test10_api": {
+  "backend": "api",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 6
+ },
+ "policy_agent_test40_api": {
+  "backend": "api",
+  "interface": "wrapper",
+  "agent_invalid_retried": 28,
+  "unwrapped_agent": 1,
+  "unwrapped_user_sim": 31
+ },
+ "policy_v1_dev": {
+  "backend": "cli",
+  "interface": "wrapper",
+  "agent_invalid_retried": 0,
+  "unwrapped_agent": 0,
+  "unwrapped_user_sim": 32
+ },
+ "_test40_total": {
+  "agent_invalid_retried": 59,
+  "unwrapped_agent": 5,
+  "unwrapped_user_sim": 52
+ }
+}

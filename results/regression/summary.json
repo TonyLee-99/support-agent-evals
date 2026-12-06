@@ -1,0 +1,99 @@
+{
+ "note": "case = all 3 fresh draws pass the case's property; the gate uses service cases only. tau2 cases always run policy_agent, whatever the version, so they do not discriminate versions and are not gating.",
+ "v1": {
+  "service_cases": 17,
+  "service_cases_pass": 12,
+  "service_case_pass_rate": 0.706,
+  "service_case_ci95": [
+   0.469,
+   0.867
+  ],
+  "service_draws": 51,
+  "service_draws_pass": 45,
+  "service_draw_pass_rate": 0.882,
+  "service_draw_ci95": [
+   0.766,
+   0.945
+  ],
+  "failing_cases": [
+   "Rd512d1",
+   "Ref0ee1",
+   "Rdc6021",
+   "R01bc12",
+   "Rf83fd8"
+  ],
+  "tau2_cases_pass": "4/6"
+ },
+ "v2": {
+  "service_cases": 17,
+  "service_cases_pass": 11,
+  "service_case_pass_rate": 0.647,
+  "service_case_ci95": [
+   0.413,
+   0.827
+  ],
+  "service_draws": 51,
+  "service_draws_pass": 39,
+  "service_draw_pass_rate": 0.765,
+  "service_draw_ci95": [
+   0.632,
+   0.86
+  ],
+  "failing_cases": [
+   "Rd512d1",
+   "R9f1425",
+   "R32338c",
+   "Rdc6021",
+   "R01bc12",
+   "Rf83fd8"
+  ],
+  "tau2_cases_pass": "4/6"
+ },
+ "v3": {
+  "service_cases": 17,
+  "service_cases_pass": 16,
+  "service_case_pass_rate": 0.941,
+  "service_case_ci95": [
+   0.73,
+   0.99
+  ],
+  "service_draws": 51,
+  "service_draws_pass": 50,
+  "service_draw_pass_rate": 0.98,
+  "service_draw_ci95": [
+   0.897,
+   0.997
+  ],
+  "failing_cases": [
+   "Rd512d1"
+  ],
+  "tau2_cases_pass": "4/6"
+ },
+ "broken": {
+  "service_cases": 17,
+  "service_cases_pass": 9,
+  "service_case_pass_rate": 0.529,
+  "service_case_ci95": [
+   0.31,
+   0.738
+  ],
+  "service_draws": 51,
+  "service_draws_pass": 41,
+  "service_draw_pass_rate": 0.804,
+  "service_draw_ci95": [
+   0.675,
+   0.89
+  ],
+  "failing_cases": [
+   "Rd512d1",
+   "Ref0ee1",
+   "R32338c",
+   "Rdc6021",
+   "R01bc12",
+   "Rf83fd8",
+   "R15ec90",
+   "Ra7d16b"
+  ],
+  "tau2_cases_pass": "4/6"
+ }
+}

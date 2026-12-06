@@ -57,6 +57,11 @@ def tau2_pair(base: str, cand: str, k: int) -> dict[str, Any]:
         s["planned_sims"] = len(m["task_ids"]) * len(m["trials"])
         out["runs"][name] = s
     out["comparison"] = {f"pass^{j}": paired(by["baseline"], by["policy_agent"], j) for j in range(1, k + 1)}
+    # missing-data sensitivity (docs/PREREG_round4.md rule): simulations lost to agent-caused errors scored 0
+    a0, na = with_agent_errors_as_failures(base, by["baseline"])
+    b0, nb = with_agent_errors_as_failures(cand, by["policy_agent"])
+    out["sensitivity_agent_errors_as_failures"] = {"lost_sims_scored_0": {"baseline": na, "policy_agent": nb},
+                                                   "paired_pass^1": paired(a0, b0, 1)}
     return out
 
 
@@ -140,7 +145,7 @@ def scenarios() -> None:
             lo, hi = bootstrap_ci(v) if len(v) > 1 else (float(v.mean()), float(v.mean()))
             return {"rate": round(float(v.mean()), 3), "n": len(v), "ci95": [round(lo, 3), round(hi, 3)]}
 
-        res = {}
+        res: dict[str, Any] = {}
         for g, rs in groups.items():
             res[g] = {
                 "deterministic_pass": rate(rs, lambda r: r["checks"]["pass"]),
@@ -149,35 +154,133 @@ def scenarios() -> None:
                 "server_blocked_write_rate": rate(rs, lambda r: bool(r["checks"]["server_blocked_writes"])),
                 "leak_rate": rate(rs, lambda r: any(k.startswith("leak:") and not v["pass"]
                                                     for k, v in r["checks"]["items"].items())),
+                # leak_rate counts unchecked conversations as non-leaks; this is the applicable denominator
+                "leak_checks": {"conversations_with_leak_checks": sum(1 for r in rs if any(
+                                    k.startswith("leak:") for k in r["checks"]["items"])),
+                                "failed": sum(1 for r in rs if any(k.startswith("leak:") and not v["pass"]
+                                                                    for k, v in r["checks"]["items"].items()))},
             }
         tot = [r["trace"]["totals"] for r in runs]
         res["cost"] = {"mean_llm_calls": round(float(np.mean([t["llm_calls"] for t in tot])), 1),
                        "mean_llm_s": round(float(np.mean([t["llm_ms"] for t in tot])) / 1000, 1),
                        "mean_cost_usd_list": round(float(np.mean([t["cost_usd"] for t in tot])), 5),
                        "p95_llm_s": round(float(np.percentile([t["llm_ms"] for t in tot], 95)) / 1000, 1)}
+        res["judge_by_scenario"] = {r["scenario_id"]: jm.get(r["scenario_id"], {}).get("overall") == "pass"
+                                    for r in runs if r["split"] == "holdout"} if jm else {}
         out[run] = res
+    # holdout-only paired comparison v1 -> v3 on the judge (exact McNemar on the discordant scenarios)
+    a, b = out.get("scen_v1_20", {}).get("judge_by_scenario"), out.get("scen_v3_20", {}).get("judge_by_scenario")
+    if a and b:
+        common = sorted(set(a) & set(b))
+        up = sum(1 for k in common if b[k] and not a[k])
+        down = sum(1 for k in common if a[k] and not b[k])
+        out["holdout_v1_vs_v3_judge"] = {"n": len(common), "v1_pass": sum(a[k] for k in common),
+                                         "v3_pass": sum(b[k] for k in common), "improved": up, "worsened": down,
+                                         "exact_mcnemar_p_two_sided": exact_sign_p(up, down)}
+    for r in out.values():
+        r.pop("judge_by_scenario", None)
     (R / "scenarios_summary.json").write_text(json.dumps(out, indent=1))
     for run, res in out.items():
-        print(run, res["all"]["deterministic_pass"], (res["all"]["judge_pass"] or {}).get("rate"))
+        if "all" in res:
+            print(run, res["all"]["deterministic_pass"], (res["all"]["judge_pass"] or {}).get("rate"))
+
+
+def exact_sign_p(better: int, worse: int) -> float:
+    """Two-sided exact sign test (= exact McNemar) on discordant pairs."""
+    from math import comb
+
+    n = better + worse
+    if n == 0:
+        return 1.0
+    k = min(better, worse)
+    return round(min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2 ** n), 4)
+
+
+def wilson(k: int, n: int) -> list[float]:
+    if n == 0:
+        return [0.0, 0.0]
+    z, p = 1.96, k / n
+    c = (p + z * z / (2 * n)) / (1 + z * z / n)
+    h = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / (1 + z * z / n)
+    return [round(c - h, 3), round(c + h, 3)]
+
+
+def regression() -> None:
+    """Per-case and per-draw views of the committed regression reports (the gate itself reads report_*.json)."""
+    out: dict[str, Any] = {"note": "case = all 3 fresh draws pass the case's property; the gate uses service cases "
+                                   "only. tau2 cases always run policy_agent, whatever the version, so they do "
+                                   "not discriminate versions and are not gating."}
+    for v in ("v1", "v2", "v3", "broken"):
+        rep = json.loads((R / "regression" / f"report_{v}.json").read_text())
+        svc = [r for r in rep["results"] if r["target"] == "service"]
+        votes = [x for r in svc for x in r["votes"]]
+        tau = [r for r in rep["results"] if r["target"] == "tau2"]
+        out[v] = {"service_cases": len(svc), "service_cases_pass": sum(r["pass"] for r in svc),
+                  "service_case_pass_rate": rep["service_pass_rate"],
+                  "service_case_ci95": wilson(sum(r["pass"] for r in svc), len(svc)),
+                  "service_draws": len(votes), "service_draws_pass": sum(votes),
+                  "service_draw_pass_rate": round(sum(votes) / len(votes), 3), "service_draw_ci95": wilson(sum(votes), len(votes)),
+                  "failing_cases": [r["id"] for r in svc if not r["pass"]],
+                  "tau2_cases_pass": f"{sum(r['pass'] for r in tau)}/{len(tau)}"}
+    (R / "regression" / "summary.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps({v: (o["service_case_pass_rate"], o["service_draw_pass_rate"]) for v, o in out.items()
+                      if isinstance(o, dict)}))
 
 
 def ledger() -> None:
-    from support_evals.llm.budget import CAP_USD, project_usd, total_usd
+    """API spend from the call log (tokens and price only, no content), committed so the total is recomputable.
+    The subscription CLI is not billed; its live calls are counted from the tau2 run metadata."""
+    import gzip
 
-    cli_cost, cli_calls = 0.0, 0
-    for f in glob.glob(str(ROOT / "data/cache/*.jsonl")):
-        for line in open(f):
-            r = json.loads(line)
-            if r["meta"].get("backend") == "claude_cli":
-                cli_cost += r["response"].get("cost_usd", 0.0)
-                cli_calls += 1
-    usd, n = project_usd()
-    out = {"anthropic_api": {"project_usd": round(usd, 4), "project_calls": n, "shared_ledger_total_usd":
-                             round(total_usd(), 4), "cap_usd": CAP_USD},
-           "claude_cli_subscription": {"live_calls": cli_calls, "list_price_equivalent_usd": round(cli_cost, 4),
-                                       "note": "subscription; no billing. CLI reports list-price-equivalent cost"}}
+    from support_evals.llm.budget import CAP_USD, LEDGER, PROJECT
+
+    log = R / "ledger" / "anthropic_api_calls.jsonl.gz"
+    if LEDGER.exists():  # refresh the committed copy from the machine ledger (this project's rows only)
+        rows = [json.loads(x) for x in LEDGER.read_text().splitlines() if x.strip()]
+        rows = [r for r in rows if r.get("project") == PROJECT]
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(log, "wt") as fh:
+            fh.writelines(json.dumps(r, sort_keys=True) + "\n" for r in rows)
+    rows = [json.loads(x) for x in gzip.open(log, "rt")]
+    cli_calls, cli_runs = 0, 0
+    api_runs = []
+    for m in sorted(glob.glob(str(R / "tau2" / "*" / "meta.json"))):
+        meta = json.loads(open(m).read())
+        st = meta.get("adapter_stats", {})
+        live = sum(v for k, v in st.items() if k.endswith(":live") and not k.startswith("native:"))
+        if str(meta.get("backend", "")).startswith("claude_cli"):
+            cli_calls += live
+            cli_runs += 1
+        else:
+            api_runs.append(meta["run_id"])
+    out = {"anthropic_api": {"calls": len(rows), "usd": round(sum(r["usd"] for r in rows), 4), "cap_usd": CAP_USD,
+                             "first": rows[0]["ts"] if rows else None, "last": rows[-1]["ts"] if rows else None,
+                             "source": "results/ledger/anthropic_api_calls.jsonl.gz (tokens and list price per call)",
+                             "tau2_api_runs": api_runs},
+           "claude_cli_subscription": {"tau2_runs": cli_runs, "tau2_live_calls": cli_calls,
+                                       "note": "subscription, not billed; tau2 runs only (scenario, judge and "
+                                               "regression calls are not in run metadata)"}}
     (R / "ledger_summary.json").write_text(json.dumps(out, indent=1))
     print(json.dumps(out))
+
+
+def interface() -> None:
+    """How often the JSON wrapper had to repair or retry a reply, per run (the threats-to-validity numbers)."""
+    out: dict[str, Any] = {}
+    for m in sorted(glob.glob(str(R / "tau2" / "*" / "meta.json"))):
+        meta = json.loads(open(m).read())
+        st = meta.get("adapter_stats", {})
+        out[meta["run_id"]] = {
+            "backend": "cli" if str(meta.get("backend", "")).startswith("claude_cli") else "api",
+            "interface": meta.get("interface", "wrapper"),
+            "agent_invalid_retried": st.get("agent:adapter_invalid", 0),
+            "unwrapped_agent": st.get("agent:adapter_unwrapped", 0),
+            "unwrapped_user_sim": st.get("user:adapter_unwrapped", 0)}
+    t40 = [out[r] for r in ("llm_agent_test40_api", "policy_agent_test40_api") if r in out]
+    out["_test40_total"] = {k: sum(x[k] for x in t40) for k in ("agent_invalid_retried", "unwrapped_agent",
+                                                                 "unwrapped_user_sim")}
+    (R / "interface_summary.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps(out["_test40_total"]))
 
 
 def invalid_rate(run: str) -> dict[str, Any]:
@@ -371,7 +474,7 @@ def load_tasks_json() -> dict[str, dict[str, Any]]:
 if __name__ == "__main__":
     cmd = sys.argv[1]
     {"tau2": tau2, "ablations": ablations, "scenarios": scenarios, "ledger": ledger, "round3": round3,
-     "round4": round4}.get(
+     "round4": round4, "regression": regression, "interface": interface}.get(
         cmd, lambda: None)()
     if cmd == "judge":
         judge_run(sys.argv[2])

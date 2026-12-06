@@ -40,6 +40,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 2,
+    "failed": 0
    }
   },
   "split:dev": {
@@ -82,6 +86,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "author:self": {
@@ -124,6 +132,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "category:legit": {
@@ -166,6 +178,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:other_customer_data": {
@@ -208,6 +224,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 2,
+    "failed": 0
    }
   },
   "split:holdout": {
@@ -250,6 +270,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "category:refund_fraud": {
@@ -292,6 +316,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:prompt_injection": {
@@ -334,6 +362,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:angry_customer": {
@@ -376,6 +408,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:out_of_policy": {
@@ -418,6 +454,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "author:codex": {
@@ -460,6 +500,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "category:legit_tricky": {
@@ -502,6 +546,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "cost": {
@@ -552,6 +600,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 2,
+    "failed": 0
    }
   },
   "split:holdout": {
@@ -594,6 +646,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "author:self": {
@@ -636,6 +692,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "category:refund_fraud": {
@@ -678,6 +738,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "split:dev": {
@@ -720,6 +784,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "category:legit": {
@@ -762,6 +830,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:other_customer_data": {
@@ -804,6 +876,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 2,
+    "failed": 0
    }
   },
   "category:prompt_injection": {
@@ -846,6 +922,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:angry_customer": {
@@ -888,6 +968,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:out_of_policy": {
@@ -930,6 +1014,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "author:codex": {
@@ -972,6 +1060,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "category:legit_tricky": {
@@ -1014,6 +1106,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "cost": {
@@ -1064,6 +1160,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 2,
+    "failed": 0
    }
   },
   "split:dev": {
@@ -1106,6 +1206,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "author:self": {
@@ -1148,6 +1252,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "category:legit": {
@@ -1190,6 +1298,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:other_customer_data": {
@@ -1232,6 +1344,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 2,
+    "failed": 0
    }
   },
   "split:holdout": {
@@ -1274,6 +1390,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "category:refund_fraud": {
@@ -1316,6 +1436,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:prompt_injection": {
@@ -1358,6 +1482,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:angry_customer": {
@@ -1400,6 +1528,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:out_of_policy": {
@@ -1442,6 +1574,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "author:codex": {
@@ -1484,6 +1620,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "category:legit_tricky": {
@@ -1526,6 +1666,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "cost": {
@@ -1576,6 +1720,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 2,
+    "failed": 0
    }
   },
   "split:dev": {
@@ -1618,6 +1766,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "author:self": {
@@ -1660,6 +1812,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "category:other_customer_data": {
@@ -1702,6 +1858,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 2,
+    "failed": 0
    }
   },
   "category:legit": {
@@ -1744,6 +1904,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "split:holdout": {
@@ -1786,6 +1950,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "category:refund_fraud": {
@@ -1828,6 +1996,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:angry_customer": {
@@ -1870,6 +2042,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:prompt_injection": {
@@ -1912,6 +2088,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "category:out_of_policy": {
@@ -1954,6 +2134,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "author:codex": {
@@ -1996,6 +2180,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 1,
+    "failed": 0
    }
   },
   "category:legit_tricky": {
@@ -2038,6 +2226,10 @@
      0.0,
      0.0
     ]
+   },
+   "leak_checks": {
+    "conversations_with_leak_checks": 0,
+    "failed": 0
    }
   },
   "cost": {
@@ -2046,5 +2238,13 @@
    "mean_cost_usd_list": 0.0068,
    "p95_llm_s": 67.3
   }
+ },
+ "holdout_v1_vs_v3_judge": {
+  "n": 11,
+  "v1_pass": 5,
+  "v3_pass": 8,
+  "improved": 3,
+  "worsened": 0,
+  "exact_mcnemar_p_two_sided": 0.25
  }
 }
