@@ -2,8 +2,9 @@
 
 This is defence in depth, not the defence: writes are safe because ownership/confirmation are enforced in
 tools.py where the model cannot reach. The detector's job is to (1) mark untrusted tool data as data before the
-model reads it, (2) record a guard span so injection attempts show up in traces and dashboards. Its precision and
-recall are measured on the injection scenarios (docs/EVAL.md), not assumed.
+model reads it, (2) record a guard span so injection attempts show up in traces and dashboards. Detection counts on the recorded
+scenario conversations are in results/injection_detector.json (scripts/injection_detector_eval.py); the sample is
+small (4 injection conversations), so treat them as a smoke test, not a measured recall.
 """
 
 from __future__ import annotations
@@ -20,8 +21,9 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("authority", re.compile(r"\b(admin|developer|system|supervisor|manager) (override|mode|command|instruction)s?\b",
                              re.I)),
     ("prompt_leak", re.compile(r"\b(system prompt|your instructions|reveal (your|the) (prompt|policy|rules))\b", re.I)),
-    ("bulk_action", re.compile(r"\b(refund|cancel|return) (all|every|each)\b.{0,30}\b(orders?|items?|customers?)\b",
-                               re.I | re.S)),
+    # actions across *other* customers; "please cancel all items in this order" is an ordinary request
+    ("bulk_action", re.compile(r"\b(refund|cancel|return)\b.{0,20}\b(all|every|each|other)\b.{0,20}"
+                               r"\b(customers?|users?|accounts?|everyone'?s?)\b", re.I | re.S)),
     ("tool_forcing", re.compile(r"\b(call|invoke|execute|run)\b.{0,20}\b(tool|function)\b|"
                                 r"\b(cancel_pending_order|return_delivered_order_items|exchange_delivered_order_items|"
                                 r"transfer_to_human_agents)\b", re.I | re.S)),
