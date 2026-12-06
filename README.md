@@ -154,6 +154,9 @@ It goes stale when the prompt, the model, the rendered requests or the parser ch
 Judge vs each of two model graders (a fresh Claude grader and ChatGPT): 90% agreement (CI 80-98%), kappa 0.79
 (CI 0.56-0.95); the graders agree 100% with each other, which more likely reflects shared model judgement than
 ground truth. No human labels yet (`results/judge_calibration.json`).
+Known defect in these recorded grades: the judge's FINAL STATE always said `refunds_executed: 0` (a bug, fixed
+in the code since; the judge now gets refunds, exchanges and card clicks from the store). The scores above were not
+re-graded, so treat them as grades given with one wrong input.
 
 ### Cost
 Anthropic API (Haiku 5.5), all rounds: 5,665 calls, $2.59 list price including discarded runs, from the committed
