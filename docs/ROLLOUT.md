@@ -17,9 +17,20 @@ Phases (each needs the previous phase's exit criteria; owner = support ops lead 
 - Cost per conversation (trace totals) and p95 model latency: investigate if > 2x the baseline week.
 
 ## Kill switch
-- `SE_WRITES_ENABLED=0` (read by the tool layer at request time): write tools return `login_required`-style
-  errors -> agent offers a human. Takes effect without deploy (env reload). Full stop: route the widget to the
-  human queue at the edge.
+- `POST /v1/ops/writes {"enabled": false, "reason": ...}` (ops token + named actor, audited): every write, including
+  confirmation cards already shown, is refused from the next request on; the agent offers a human. No restart
+  (`test_kill_switch_flips_at_runtime`). Full stop: route the widget to the human queue at the edge.
+
+## Before more than one instance (SQLite -> Postgres)
+SQLite has no roles; today the whole service holds one file. The Postgres plan, least privilege per path:
+- `svc_read`: SELECT on users, orders, products. Every read tool runs on this role.
+- `svc_write`: SELECT on the above; INSERT on pending_actions, refunds, exchanges, idempotency_keys, ops_audit;
+  UPDATE on orders (status, items) and pending_actions (status) only. No DELETE, no DDL. Only `Tools.confirm`
+  uses it, inside one transaction (`SERIALIZABLE`, replacing `BEGIN IMMEDIATE`), and the refund uniqueness stays
+  a constraint (`UNIQUE(order_id, item_id)`).
+- `svc_conv`: conversations, messages, spans, handoffs, settings. The per-turn lock becomes
+  `SELECT ... FOR UPDATE SKIP LOCKED` (or an advisory lock) instead of the compare-and-set column.
+- Migrations run as a separate owner role at deploy time, never from the service process.
 
 ## Handover checklist
 - Runbook walked through with on-call; dashboards bookmarked; alert routes tested.
