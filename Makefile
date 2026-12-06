@@ -8,7 +8,7 @@ VERSION ?= v3
 # Round 4 (docs/PREREG_round4.md): claude -p only, at most 2 simulations at a time.
 R4 = SE_MAX_CLAUDE_PROCS=2 uv run python -m support_evals.bench.run --backend claude_cli --workers 1
 
-.PHONY: round4-e1 round4-e3 integrity init check lint types test widget gate verify tau2 dev ablations scenarios flywheel regress dashboard screenshots reproduce
+.PHONY: trace-demo round4-e1 round4-e3 integrity init check lint types test widget gate verify tau2 dev ablations scenarios flywheel regress dashboard screenshots reproduce
 
 init:
 	./scripts/fetch_tau2.sh
@@ -69,6 +69,9 @@ flywheel:
 
 regress:
 	for v in v1 v2 v3 broken; do SE_LLM_BACKEND=claude_cli uv run python -m support_evals.flywheel.regress run --version $$v; done
+
+trace-demo:
+	uv run python scripts/trace_demo.py
 
 dashboard:
 	uv run python -m support_evals.dashboard.build

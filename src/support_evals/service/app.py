@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field
 
 from support_evals.service.agent import VERSIONS, Busy, Engine
 from support_evals.service.config import Config, load_config
+from support_evals.service.otel import to_otlp
 from support_evals.service.store import Store, load_seed
 from support_evals.service.tools import Conflict, Forbidden
 
@@ -211,9 +212,11 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
         return _action(cid, action_id, False, who, None, x_guest_token)
 
     @app.get("/v1/conversations/{cid}/trace")
-    def trace(cid: str, who: str | None = Depends(principal),
-              x_guest_token: str | None = Header(default=None)) -> dict[str, Any]:
-        own(cid, who, x_guest_token)
+    def trace(cid: str, who: str | None = Depends(principal), x_guest_token: str | None = Header(default=None),
+              format: str = "summary") -> dict[str, Any]:
+        conv = own(cid, who, x_guest_token)
+        if format == "otlp":  # OpenTelemetry (GenAI semantic conventions), for any OTLP backend
+            return to_otlp(eng.trace(cid), str(conv.get("agent_version", "")))
         return eng.trace(cid)
 
     # --- kill switch (ops) ------------------------------------------------------------------------------

@@ -161,6 +161,7 @@ class Engine:
             (cid, msg["role"], json.dumps(msg), cid))
 
     def _span(self, cid: str, turn: int, kind: str, name: str, latency_ms: float, **doc: Any) -> None:
+        doc["end_ns"] = time.time_ns()  # wall-clock end; start = end - latency (for the OTLP export)
         self.store.conn().execute(
             "INSERT INTO spans SELECT ?, COALESCE(MAX(seq), -1) + 1, ?, ?, ?, ?, ? FROM spans WHERE conversation_id=?",
             (cid, turn, kind, name, round(latency_ms, 2), json.dumps(doc), cid))
