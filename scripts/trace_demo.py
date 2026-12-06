@@ -10,6 +10,7 @@ The last model call is made to fail, to show an error span and the handoff.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -22,7 +23,7 @@ from support_evals.service.otel import to_otlp
 from support_evals.service.store import Store, load_seed
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "results" / "traces" / "demo_otlp.jsonl"
+OUT = Path(os.environ.get("SE_TRACE_OUT") or ROOT / "results" / "traces" / "demo_otlp.jsonl")
 USER, ORDER, ITEM, PM = "aarav_santos_2259", "#W8528674", "4716977452", "paypal_7664977"
 
 
@@ -58,7 +59,14 @@ def main() -> int:
         cid = eng.create_conversation(USER)
         replies = eng.user_message(cid, f"Hi, I'd like to return the item from order {ORDER}.")
         card = next(r for r in replies if r["role"] == "confirmation")
-        eng.action_event(cid, card["action_id"], True, "demo-key")
+        res, _ = eng.action_event(cid, card["action_id"], True, "demo-key")
+        # a smoke test as well as a demo (CI runs it inside the container): the flow must change state exactly once
+        store = eng.store
+        assert res["status"] == "executed", res
+        assert [r["amount"] for r in store.refunds()] == [289.69], store.refunds()
+        assert (store.order(ORDER) or {})["status"] == "return requested"
+        assert eng.action_event(cid, card["action_id"], True, "demo-key")[0]["replayed"]
+        assert len(store.refunds()) == 1
         eng.user_message(cid, "Thanks. Can you also check when my other order ships?")
         doc = to_otlp(eng.trace(cid), "v3")
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -71,7 +79,7 @@ def main() -> int:
             dur = (int(s["endTimeUnixNano"]) - int(s["startTimeUnixNano"])) / 1e6
             extra = {k: v for k, v in attrs.items() if k.startswith(("gen_ai.usage", "gen_ai.tool.name", "error"))}
             print(f"  {s['name']:<42} {dur:8.2f} ms  {extra}")
-    print(f"-> {OUT.relative_to(ROOT)} ({len(spans)} spans)")
+    print(f"-> {OUT} ({len(spans)} spans)")
     return 0
 
 

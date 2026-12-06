@@ -22,6 +22,11 @@ jobs:
         run: |
           docker run -d --name svc -p 8000:8000 -e SE_ENV=demo -e SE_LLM_BACKEND=replay support-agent-evals
           for i in $(seq 1 30); do curl -sf localhost:8000/readyz && break; sleep 1; done
+          curl -sf localhost:8000/readyz  # still not ready after 30 s: fail the job
           curl -sf localhost:8000/healthz
           curl -sf localhost:8000/widget/widget.js > /dev/null
           ! docker run --rm -e SE_LLM_BACKEND=anthropic support-agent-evals
+      - name: in the image, a full proposal -> confirm -> state change flow runs offline (scripted model, real stack)
+        run: |
+          docker run --rm -v "$PWD/scripts:/app/scripts:ro" -e SE_ENV=demo -e SE_TRACE_OUT=/tmp/demo.jsonl \
+            support-agent-evals python /app/scripts/trace_demo.py
