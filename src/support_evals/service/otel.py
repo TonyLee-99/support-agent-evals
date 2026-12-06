@@ -1,4 +1,8 @@
-"""Export a conversation's spans as OpenTelemetry traces (OTLP/JSON), using the GenAI semantic conventions.
+"""Render a conversation's stored spans as OpenTelemetry traces (OTLP/JSON), using the GenAI semantic conventions.
+
+What this is and is not: spans are written to SQLite while the turn runs and rendered on request (or by the CLI
+below); there is no live OTLP exporter in the request path and no W3C `traceparent` propagation, and HTTP and
+database calls are not spans. Trace ids are derived from (conversation, turn), so a re-render is stable.
 
 Each customer turn becomes one trace root `invoke_agent support-agent`; its children are the model calls
 (`chat <model>`, gen_ai.operation.name=chat), tool executions (`execute_tool <tool>`) and guard checks. The output
@@ -87,6 +91,7 @@ def to_otlp(trace: dict[str, Any], agent_version: str = "") -> dict[str, Any]:
                               "name": name, "kind": kind, "startTimeUnixNano": str(start),
                               "endTimeUnixNano": str(end), "attributes": [_attr(k, v) for k, v in attrs.items()],
                               "status": status})
+        child_errors = [s.get("error") or s.get("code") for s in spans if s.get("ok", s.get("error") is None) is False]
         starts = [t[0] for t in times if t[0]]
         ends = [t[1] for t in times if t[1]]
         root_attrs = {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": AGENT,
@@ -97,7 +102,9 @@ def to_otlp(trace: dict[str, Any], agent_version: str = "") -> dict[str, Any]:
                           "kind": SPAN_KIND_INTERNAL, "startTimeUnixNano": str(min(starts) if starts else 0),
                           "endTimeUnixNano": str(max(ends) if ends else 0),
                           "attributes": [_attr(k, v) for k, v in root_attrs.items()],
-                          "status": {"code": STATUS_UNSET}})
+                          # a turn whose model call or tool failed is a failed turn
+                          "status": ({"code": STATUS_ERROR, "message": str(child_errors[0])} if child_errors
+                                     else {"code": STATUS_UNSET})})
     return {"resourceSpans": [{
         "resource": {"attributes": [_attr("service.name", SERVICE)]},
         "scopeSpans": [{"scope": {"name": "support_evals.service"}, "spans": spans_out}],

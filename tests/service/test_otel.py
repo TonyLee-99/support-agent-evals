@@ -85,3 +85,11 @@ def test_trace_endpoint_otlp_format(client, hdr, llm):
     doc = client.get(f"/v1/conversations/{cid}/trace?format=otlp", headers=hdr()).json()
     assert doc["resourceSpans"][0]["scopeSpans"][0]["spans"]
     assert client.get(f"/v1/conversations/{cid}/trace?format=otlp").status_code in (401, 404)
+
+
+def test_root_span_carries_child_error(store, llm):
+    """A turn whose model call failed must not look healthy at the root (it was always UNSET)."""
+    _, doc = _export(store, llm)
+    spans = doc["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    roots = sorted((s for s in spans if "parentSpanId" not in s), key=lambda s: _attrs(s)["support.turn"])
+    assert roots[-1]["status"]["code"] == 2  # turn 2: llm_unavailable
