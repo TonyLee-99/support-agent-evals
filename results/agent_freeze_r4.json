@@ -8,7 +8,25 @@
   "src/support_evals/bench/provider.py": "fe26770afd121f9906801dc8cb11247f86c0d612cdea6b553e4bafd09f59e858",
   "src/support_evals/bench/metrics.py": "8915d4ccc76277b00f5a77d1ac71c6047dca73307a40014706c9ad49dd5e6072",
   "results/splits/devplus.json": "7bcf03c44d07067dcc84aa3fff5b5b03a47886d7649bb032f1d2897e29f2719c",
-  "results/splits/heldout74.json": "b17621c6f571584ed9f22fc9ebcd8abd0bedfccde0b9db69ae2878f3587f7a41"
+  "results/splits/heldout74.json": "b17621c6f571584ed9f22fc9ebcd8abd0bedfccde0b9db69ae2878f3587f7a41",
+  "src/support_evals/bench/run.py": "1f4cae613ca53b2c32c094b13f27d4bf8795f8b997277a448c155994ce53a8a4",
+  "src/support_evals/llm/claude_cli.py": "635851148551575e439779511f546711fadabfed0182a076717c0cde26e231dd",
+  "src/support_evals/llm/__init__.py": "55f6683e7648384607fb6c713fd864e9fad359028e34c2bece81dcb47a7c7b0e",
+  "src/support_evals/report.py": "6a49495b46f90b4ae3b6f44156fd61fcbb818909e60c2b7d24363d7ba18ce559",
+  "src/support_evals/bench/splits.py": "656b762b90e3a594f9e70bc8b69ddd511d6e6c8708164a22c7d1309d6d1ee88b",
+  "Makefile": "74b6cf4bc2240d29be4d813f0483f7dd4d8cc17d3024b91758a1c4cabe984492"
  },
- "note": "Agent, interface and metric files for round 4 (docs/PREREG_round4.md). A run whose files differ from these hashes is not a round-4 run."
+ "note": "Agent, interface and metric files for round 4 (docs/PREREG_round4.md). A run whose files differ from these hashes is not a round-4 run.",
+ "amendment_3": {
+  "written": "2026-12-06, before any round-4 simulation",
+  "added": [
+   "src/support_evals/bench/run.py",
+   "src/support_evals/llm/claude_cli.py",
+   "src/support_evals/llm/__init__.py",
+   "src/support_evals/report.py",
+   "src/support_evals/bench/splits.py",
+   "Makefile"
+  ],
+  "why": "the run driver (trial offsets, retries, missing-data handling), the CLI interface, the analysis and the run recipes were not covered by the original freeze"
+ }
 }

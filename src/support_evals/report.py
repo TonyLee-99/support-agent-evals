@@ -434,10 +434,32 @@ def _arm(runs: list[tuple[str, list[int] | None]]) -> tuple[dict[str, list[int]]
 E3_MARGIN = 0.15  # PREREG_round4 amendment 2
 
 
+def _cell_check(parts: list[tuple[str, list[int] | None]]) -> dict[str, Any]:
+    """Every planned (task, trial) cell must be a kept simulation or an agent-caused error (scored 0). Cells lost to
+    infrastructure or never reached, duplicates and unplanned cells make the arm incomplete: no verdict."""
+    missing, dupes, extra = [], [], []
+    for run, trials in parts:
+        m = _meta(run)
+        want = trials if trials is not None else m["trials"]
+        planned = {(t, k) for t in m["task_ids"] for k in want}
+        seen: dict[tuple[str, int], int] = defaultdict(int)
+        for x in load_sims(R / "tau2" / run):
+            if trials is None or x["se_trial"] in trials:
+                seen[(x["task_id"], x["se_trial"])] += 1
+        agent_err = {(e["task_id"], e["trial"]) for e in m.get("errors", []) if not is_infra_error(e["error"])}
+        missing += [f"{run}:{t}:{k}" for t, k in sorted(planned - set(seen) - agent_err)]
+        dupes += [f"{run}:{t}:{k}" for (t, k), n in seen.items() if n > 1]
+        extra += [f"{run}:{t}:{k}" for (t, k) in seen if (t, k) not in planned]
+    return {"missing": missing, "duplicates": dupes, "unplanned": extra}
+
+
 def _compare(a_parts, b_parts, ks: list[int], tasks: list[str] | None = None) -> dict[str, Any]:
     a, b = _arm(a_parts), _arm(b_parts)
     if a is None or b is None:
         return {"status": "not run"}
+    cells = {"A": _cell_check(a_parts), "B": _cell_check(b_parts)}
+    if any(v for c in cells.values() for v in c.values()):
+        return {"status": "incomplete", "cells": cells}
     (ba, ia), (bb, ib) = a, b
     if tasks is not None:
         ba = {t: v for t, v in ba.items() if t in tasks}

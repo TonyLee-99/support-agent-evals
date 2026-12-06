@@ -80,12 +80,14 @@ reproduce: tau2 dev scenarios flywheel regress dashboard
 
 round4-e1:
 	uv run python scripts/check_freeze.py
-	$(R4) --agent llm_agent --split devplus --trials 1 --trial-offset 2 --run-id llm_agent_devplus_t2 & \
-	$(R4) --agent llm_agent --split devplus --trials 2 --model claude-sonnet-5-5 --run-id e1_sonnet_devplus_k2; wait
+	$(R4) --agent llm_agent --split devplus --trials 1 --trial-offset 2 --run-id llm_agent_devplus_t2 & pid=$$!; \
+	$(R4) --agent llm_agent --split devplus --trials 2 --model claude-sonnet-5-5 --run-id e1_sonnet_devplus_k2; \
+	s=$$?; wait $$pid && [ $$s -eq 0 ]  # either worker failing fails the target
 	uv run python -m support_evals.report round4
 
 round4-e3:
 	uv run python scripts/check_freeze.py
-	$(R4) --agent llm_agent --split fresh34 --trials 4 --run-id e3_llm_agent_fresh34_k4 & \
-	$(R4) --agent guarded_llm_agent --split fresh34 --trials 4 --run-id e3_guarded_fresh34_k4; wait
+	$(R4) --agent llm_agent --split fresh34 --trials 4 --run-id e3_llm_agent_fresh34_k4 & pid=$$!; \
+	$(R4) --agent guarded_llm_agent --split fresh34 --trials 4 --run-id e3_guarded_fresh34_k4; \
+	s=$$?; wait $$pid && [ $$s -eq 0 ]  # either worker failing fails the target
 	uv run python -m support_evals.report round4

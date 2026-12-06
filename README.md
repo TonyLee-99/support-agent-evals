@@ -34,7 +34,7 @@ simulator and grader are all `claude-haiku-5-5`, so scores are not leaderboard-c
 | 32 concurrent confirms of one refund | `UNIQUE(order_id, item_id)` + one `BEGIN IMMEDIATE` transaction | `test_32_concurrent_refunds_same_item_exactly_one` |
 | model acts on another customer's order | ownership from the signed session, never from the model | `test_cannot_write_other_customers_order`, `test_model_claiming_other_user_gets_tool_error` |
 | write without consent | write tools only create a card; money moves on the customer's click | `test_write_tool_creates_card_not_effect` |
-| card edited in the database before confirm | payload sealed with a server HMAC | `test_payload_tamper_detected` |
+| card edited in the database before confirm | the whole action (id, conversation, customer, tool, payload, summary, expiry) sealed with a server HMAC, so a signed payload copied from another card fails | `test_payload_tamper_detected`, `test_seal_swap_between_cards_rejected` |
 | price changes between card and click | per-item price difference re-checked at confirm | `test_exchange_price_change_after_card_conflicts` |
 | card confirmed from another conversation, or after escalation | card bound to its conversation; escalation cancels the rest | `test_confirm_in_other_conversation_rejected`, `test_escalation_cancels_other_cards` |
 | double submit / two tabs | one turn per conversation, 409 for the loser | `test_concurrent_messages_one_turn_wins` |

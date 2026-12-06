@@ -122,3 +122,13 @@ margin 29.8% (`results/power.json` `E3_noninferiority.k2`).
 **Correction to the A/A figure.** The A/A noise floor quoted earlier (max 12.8 pts, mean 6.9) paired trials by list
 position; a task whose trial 0 never completed had its trials 1 and 2 compared as 0 and 1. Paired by trial id, the
 maximum is 15.0 pts and the mean 7.6 (`results/power.json` `aa_summary`). The pilot conclusion is unchanged.
+
+## Amendment 3 (2026-12-06, after a third review, before any E1 or E3 simulation)
+- **Freeze widened.** The original freeze hashed the agents, prompts, emulation, provider and metrics, but not the
+  run driver, the CLI interface or the analysis, although this document calls them frozen. Added to
+  `results/agent_freeze_r4.json` (field `amendment_3`): `bench/run.py`, `bench/splits.py`, `llm/claude_cli.py`,
+  `llm/__init__.py`, `report.py` and the `Makefile` (both round-4 recipes run `check_freeze.py` first).
+- **No verdict from an incomplete run.** `report.py round4` now reports `incomplete` (with the missing, duplicate
+  and unplanned cells) instead of a verdict unless every planned (task, trial) cell is a kept simulation or an
+  agent-caused error scored 0. Both round-4 recipes fail if either parallel worker fails.
+- Hypotheses, arms, tasks, trials, statistics and decision rules are unchanged from amendments 1 and 2.
