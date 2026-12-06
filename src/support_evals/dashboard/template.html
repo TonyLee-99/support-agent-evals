@@ -48,6 +48,18 @@ const main = document.getElementById("main");
 const card = (cls, html) => main.appendChild($(`<section class="card ${cls}">${html}</section>`));
 
 const t = D.tau2;
+const sgn = (x, d = 1) => (x >= 0 ? "+" : "") + (100 * x).toFixed(d);
+if (t && D.power && D.round3) {
+  const c = t.comparison["pass^1"], pw = D.power, g = D.round3.gate, r4 = D.round4 || {};
+  const r4s = [r4.E1_positive_control, r4.E3_write_guard].map((e) => e ? e.status : "-");
+  card("span12", `<h2>Verdict: no measured lift for the policy agent</h2><table>
+    <tr><th>round</th><th>question</th><th class="n">paired pass^1 diff [95% CI]</th><th>reading</th></tr>
+    <tr><td>pilot, 10 test tasks x 2</td><td>policy agent vs tau2 default</td><td class="n">${sgn(pw.pilot_test10.diff, 0)} [${sgn(pw.pilot_test10.ci95[0], 0)}, ${sgn(pw.pilot_test10.ci95[1], 0)}]</td><td>sign test p = ${pw.pilot_test10.sign_test_p_two_sided}; A/A noise up to ${(100 * pw.aa_summary.max_abs_diff_full).toFixed(1)} pts. Retracted.</td></tr>
+    <tr><td>round 2, 40 test tasks x 3</td><td>same</td><td class="n">${sgn(c.diff)} [${sgn(c.ci95[0])}, ${sgn(c.ci95[1])}]</td><td>no lift; MDE ${(100 * pw.round2_test_40x3.mde_80).toFixed(1)} pts at 80% power</td></tr>
+    <tr><td>round 3, $0 dev gate</td><td>native-tool policy agent</td><td class="n">${sgn(g["paired_pass^1"].diff)} [${sgn(g["paired_pass^1"].ci95[0])}, ${sgn(g["paired_pass^1"].ci95[1])}]</td><td>${g.verdict}: no API test run</td></tr>
+    <tr><td>round 4 (preregistered)</td><td>positive control; code-level write guard</td><td class="n">${r4s.join(" / ")}</td><td>MDE ${(100 * pw.E1_design.mde_80).toFixed(0)} pts each</td></tr>
+    </table><div class="note">Simulated customers (tau2's LLM user simulator). Every number is read from results/*.json at build time.</div>`);
+}
 if (t) {
   const b = t.runs.baseline, p = t.runs.policy_agent, c = t.comparison["pass^1"];
   document.getElementById("sub").textContent =
@@ -154,7 +166,7 @@ if (D.replays && D.replays.length) {
 }
 if (D.ledger) {
   const l = D.ledger;
-  card("span12 kpi", `<h2>Cost</h2><div class="note">Anthropic API (Haiku 5.5): $${l.anthropic_api.project_usd} across ${l.anthropic_api.project_calls} calls (shared cap $${l.anthropic_api.cap_usd}). Subscription CLI: ${l.claude_cli_subscription.live_calls} live calls, $${l.claude_cli_subscription.list_price_equivalent_usd} list-price equivalent (not billed).</div>`);
+  card("span12 kpi", `<h2>Cost</h2><div class="note">Anthropic API (Haiku 5.5), all rounds: $${l.anthropic_api.usd.toFixed(2)} across ${l.anthropic_api.calls.toLocaleString("en-US")} calls (shared cap $${l.anthropic_api.cap_usd.toFixed(2)}; per-call log in results/ledger/). Subscription CLI: ${l.claude_cli_subscription.tau2_live_calls.toLocaleString("en-US")} live calls in tau2 runs (not billed).</div>`);
 }
 </script>
 </body>

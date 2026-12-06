@@ -72,6 +72,9 @@ def build() -> Path:
         "regression": {v: _load(R / "regression" / f"report_{v}.json") for v in ("v1", "v2", "v3", "broken")},
         "judge": _load(R / "judge_calibration.json"),
         "ledger": _load(R / "ledger_summary.json"),
+        "power": _load(R / "power.json"),
+        "round3": _load(R / "round3_summary.json"),
+        "round4": _load(R / "round4_summary.json"),
         "replays": _replays(),
     }
     from support_evals.flywheel.regress import gate

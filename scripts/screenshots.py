@@ -1,5 +1,6 @@
 """Playwright screenshots of the static dashboard and the widget (served by the app with a scripted LLM)."""
 
+import os
 import threading
 import time
 from pathlib import Path
@@ -53,17 +54,22 @@ def serve_widget(port: int = 0) -> int:
 
 
 def main() -> None:
+    os.environ["SE_ENV"] = "demo"  # dev secrets + demo login: allowed only in demo mode
     IMG.mkdir(parents=True, exist_ok=True)
     port = serve_widget()
     with sync_playwright() as p:
         b = p.chromium.launch()
         pg = b.new_page(viewport={"width": 1360, "height": 900}, device_scale_factor=2)
+        errors: list[str] = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.goto((ROOT / "docs/site/index.html").as_uri())
         pg.wait_for_timeout(500)
+        if errors or "undefined" in pg.inner_text("main"):
+            raise SystemExit(f"dashboard renders with errors: {errors or 'undefined in text'}")
         pg.screenshot(path=str(IMG / "dashboard.png"), full_page=False)
         pg.screenshot(path=str(IMG / "dashboard_full.png"), full_page=True)
         w = b.new_page(viewport={"width": 1200, "height": 760}, device_scale_factor=2)
-        w.goto(f"http://127.0.0.1:{port}/widget")
+        w.goto(f"http://127.0.0.1:{port}/widget?debug")  # operator view: shows the trace button
         w.wait_for_selector(".sw-msg")
         w.fill(".sw-input", "I'd like to return the light bulb from #W8528674")
         w.click(".sw-send")
