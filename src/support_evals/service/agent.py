@@ -80,14 +80,29 @@ class Limited(Exception):
 
 
 _PII_ARGS = {"email", "first_name", "last_name", "zip", "address1", "address2"}
+# telemetry keeps ids, enums and amounts as written; anything else that is free text is hashed
+_KEEP_ARGS = {"order_id", "user_id", "item_ids", "new_item_ids", "payment_method_id", "product_id", "reason"}
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 
 
-def redact_args(args: Any) -> Any:
-    """Spans keep tool arguments for debugging, but not the customer's identifying fields."""
-    if not isinstance(args, dict):
-        return args
-    return {k: (f"sha256:{hashlib.sha256(str(v).encode()).hexdigest()[:10]}" if k in _PII_ARGS else v)
-            for k, v in args.items()}
+def _h(v: Any) -> str:
+    return f"sha256:{hashlib.sha256(str(v).encode()).hexdigest()[:10]}"
+
+
+def redact_args(args: Any, _key: str | None = None) -> Any:
+    """Spans keep tool arguments for debugging, but not the customer's identifying fields. Allowlist, applied
+    recursively: identifying keys and free text (a handoff summary, unexpected keys) are hashed, emails anywhere
+    are replaced, ids and amounts are kept."""
+    if isinstance(args, dict):
+        return {k: (_h(v) if k in _PII_ARGS else redact_args(v, k)) for k, v in args.items()}
+    if isinstance(args, list):
+        return [redact_args(v, _key) for v in args]
+    if isinstance(args, str):
+        if _key is not None and _key not in _KEEP_ARGS:
+            return _h(args)
+        return _EMAIL.sub(lambda m: _h(m.group(0)), args)
+    return args
+
 
 BASE_INSTRUCTION = """You are a customer service agent that helps the user according to the <policy> provided below.
 In each turn you can either:
@@ -284,7 +299,12 @@ class Engine:
     def _user_message(self, cid: str, text: str, token: str | None = None) -> list[dict[str, Any]]:
         conv = self.conversation(cid)
         if conv["state"] == "handed_off":
+            # kept for the operator (it was dropped before); the bot does not answer a conversation a human owns
+            self._append(cid, {"role": "user", "content": text})
             return [{"role": "assistant", "content": "A human agent will continue this conversation shortly."}]
+        if conv["state"] == "resolved":
+            return [{"role": "assistant", "content": "This conversation was closed by a human agent. Please start a "
+                                                     "new conversation if you need more help."}]
         self._check_limits(conv)  # before anything is written: a refused message leaves no trace in the transcript
         if self.config is not None and self._turn_no(cid) >= self.config.max_turns_per_conversation:
             self._handoff(cid, {"reason": "conversation_too_long"})
@@ -532,7 +552,15 @@ class Engine:
         self._set_state(cid, "handed_off")
         return tid
 
-    # --- tracing ------------------------------------------------------------------------------------------
+    def operator_reply(self, cid: str, agent: str, text: str) -> dict[str, Any]:
+        msg = {"role": "assistant", "content": text, "author": f"human:{agent}"}
+        self._append(cid, msg)
+        return msg
+
+    def close(self, cid: str) -> None:
+        self._set_state(cid, "resolved")
+
+        # --- tracing ------------------------------------------------------------------------------------------
     def trace(self, cid: str) -> dict[str, Any]:
         rows = self.store.conn().execute("SELECT * FROM spans WHERE conversation_id=? ORDER BY seq", (cid,)).fetchall()
         spans = [{**{k: r[k] for k in ("seq", "turn", "kind", "name", "latency_ms")}, **json.loads(r["doc"])}

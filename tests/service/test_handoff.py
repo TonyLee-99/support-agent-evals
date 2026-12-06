@@ -45,3 +45,28 @@ def test_handoff_cancels_pending_cards(client, hdr, llm, store):
     assert r.status_code == 409 and store.refunds() == []
     t = client.get("/v1/handoffs", headers=OPS).json()[0]
     assert t["intent"] and t["actions_taken"] and t["reason"]
+
+
+def test_codex8_operator_continues_and_closes_the_conversation(client, hdr, llm, store):
+    llm.push(tool("transfer_to_human_agents", summary="customer: x; intent: billing; done: none; reason: dispute"))
+    cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
+    client.post(f"/v1/conversations/{cid}/messages", json={"text": "dispute a charge"}, headers=hdr())
+    n = len(llm.prompts)
+    client.post(f"/v1/conversations/{cid}/messages", json={"text": "it was $40 on the 3rd"}, headers=hdr())
+    tid = client.get("/v1/handoffs", headers=OPS).json()[0]["ticket_id"]
+    seen = client.get(f"/v1/handoffs/{tid}/transcript", headers=OPS).json()["messages"]
+    assert seen[-1] == {"role": "user", "content": "it was $40 on the 3rd"}  # captured, not dropped
+    url = f"/v1/handoffs/{tid}/reply"
+    assert client.post(url, json={"agent": "sam", "text": "hi"}, headers=OPS).status_code == 409  # not claimed
+    client.post(f"/v1/handoffs/{tid}/claim", json={"agent": "sam"}, headers=OPS)
+    assert client.post(url, json={"agent": "kim", "text": "hi"}, headers=OPS).status_code == 409  # not the owner
+    assert client.post(url, json={"agent": "sam", "text": "I've refunded the $40."}, headers=OPS).status_code == 200
+    conv = client.get(f"/v1/conversations/{cid}", headers=hdr()).json()
+    assert conv["messages"][-1]["content"] == "I've refunded the $40."
+    assert client.post(f"/v1/handoffs/{tid}/resolve", json={"resolution": "x", "agent": "kim"},
+                       headers=OPS).status_code == 409
+    assert client.post(f"/v1/handoffs/{tid}/resolve", json={"resolution": "refunded", "agent": "sam"},
+                       headers=OPS).status_code == 200
+    assert client.get(f"/v1/conversations/{cid}", headers=hdr()).json()["state"] == "resolved"
+    assert client.post(url, json={"agent": "sam", "text": "late"}, headers=OPS).status_code == 409
+    assert len(llm.prompts) == n  # the bot never answered after the handoff

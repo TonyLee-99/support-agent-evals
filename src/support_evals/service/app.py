@@ -84,6 +84,12 @@ class Claim(BaseModel):
 
 class Resolve(BaseModel):
     resolution: str
+    agent: str | None = None  # when given, must be the operator who claimed the ticket
+
+
+class OperatorReply(BaseModel):
+    agent: str
+    text: str = Field(min_length=1, max_length=4000)
 
 
 class Login(BaseModel):
@@ -269,12 +275,35 @@ def create_app(store: Store | None = None, engine: Engine | None = None, config:
             raise HTTPException(409, "ticket not open")
         return {"ticket_id": tid, "status": "claimed", "claimed_by": body.agent}
 
+    def ticket(tid: str) -> dict[str, Any]:
+        row = st.conn().execute("SELECT * FROM handoff_tickets WHERE ticket_id=?", (tid,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "ticket not found")
+        return dict(row)
+
+    @app.get("/v1/handoffs/{tid}/transcript", dependencies=[Depends(ops)])
+    def handoff_transcript(tid: str) -> dict[str, Any]:
+        t = ticket(tid)
+        return {"ticket": t, "messages": visible(t["conversation_id"]),
+                "state": eng.conversation(t["conversation_id"])["state"]}
+
+    @app.post("/v1/handoffs/{tid}/reply", dependencies=[Depends(ops)])
+    def operator_reply(tid: str, body: OperatorReply) -> dict[str, Any]:
+        t = ticket(tid)
+        if t["status"] != "claimed" or t["claimed_by"] != body.agent:
+            raise HTTPException(409, "only the operator who claimed the open ticket can reply")
+        return eng.operator_reply(t["conversation_id"], body.agent, body.text)
+
     @app.post("/v1/handoffs/{tid}/resolve", dependencies=[Depends(ops)])
     def resolve(tid: str, body: Resolve) -> dict[str, Any]:
-        cur = st.conn().execute("UPDATE handoff_tickets SET status='resolved', resolution=? WHERE ticket_id=? AND "
-                                "status='claimed'", (body.resolution, tid))
+        q = "UPDATE handoff_tickets SET status='resolved', resolution=? WHERE ticket_id=? AND status='claimed'"
+        args: tuple[Any, ...] = (body.resolution, tid)
+        if body.agent is not None:
+            q, args = q + " AND claimed_by=?", (*args, body.agent)
+        cur = st.conn().execute(q, args)
         if cur.rowcount != 1:
-            raise HTTPException(409, "ticket must be claimed first")
+            raise HTTPException(409, "ticket must be claimed first (by this operator)")
+        eng.close(ticket(tid)["conversation_id"])
         return {"ticket_id": tid, "status": "resolved"}
 
     # --- widget -------------------------------------------------------------------------------------------
