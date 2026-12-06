@@ -412,3 +412,38 @@ def test_seal_swap_between_cards_rejected(tools, store):
     with pytest.raises(Conflict):  # stretching the expiry breaks the seal too
         tools.confirm(A, small["action_id"], "k2")
     assert store.refunds() == []
+
+
+# --- r3 codex #3: spend checked once per message; abandoned calls never counted -----------------------------------
+def test_codex3_spend_cap_checked_before_every_model_call(monkeypatch, store, llm):
+    from support_evals.service.agent import SPEND_CAP_TEXT
+    c = _app(monkeypatch, store, SE_DAILY_USD_PER_CLIENT="0.0003")  # 2 scripted calls ($0.0004) cross it
+    hdr = {"X-Session-Token": sign(A)}
+    cid = c.post("/v1/conversations", json={}, headers=hdr).json()["conversation_id"]
+    # one message whose turn wants 4 model calls (3 reads, then a reply): it must stop after the 2nd
+    llm.push(tool("get_user_details", user_id=A), tool("get_user_details", user_id=A),
+             tool("get_user_details", user_id=A), say("done"))
+    r = c.post(f"/v1/conversations/{cid}/messages", json={"text": "check my account"}, headers=hdr).json()
+    assert len(llm.prompts) == 2 and r["replies"][-1]["content"] == SPEND_CAP_TEXT
+    assert r["state"] != "handed_off"  # a budget stop is not an outage
+
+
+def test_codex3_abandoned_call_cost_counts_toward_the_cap(client, hdr, llm, store, monkeypatch):
+    eng = client.app.state.engine
+    monkeypatch.setattr(eng, "turn_deadline_s", 0.2)
+    cid = client.post("/v1/conversations", json={}, headers=hdr()).json()["conversation_id"]
+    key = eng.conversation(cid)["client_key"]
+
+    def slow(prompt):
+        time.sleep(0.6)
+        return say("too late")
+    llm.push(slow)
+    client.post(f"/v1/conversations/{cid}/messages", json={"text": "hi"}, headers=hdr())
+    assert eng.client_spend_24h(key) == 0.0  # the customer was answered at the deadline
+    for _ in range(40):
+        if eng.client_spend_24h(key) > 0:
+            break
+        time.sleep(0.05)
+    assert eng.client_spend_24h(key) == pytest.approx(0.0002)  # the late answer's cost is on the books
+    names = [s["name"] for s in eng.trace(cid)["spans"]]
+    assert "agent_step_abandoned" in names

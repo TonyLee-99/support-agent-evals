@@ -52,6 +52,8 @@ SCHEMA_BY_NAME = {s["function"]["name"]: s for s in SCHEMAS}
 LLM_DOWN_TEXT = "Sorry, I'm having trouble right now. I'm handing this conversation to a human agent."
 CAPACITY_TEXT = ("We're answering a lot of customers right now. Please send your message again in a minute; "
                  "nothing has been changed on your account.")
+SPEND_CAP_TEXT = ("I can't continue this chat automatically right now. Please try again later, or ask for a "
+                  "human agent.")
 ACTION_DONE_TEXT = "Done. The card above shows what was changed."
 ACTION_DECLINED_TEXT = "Okay, I haven't changed anything."
 TOO_LONG_TEXT = "This conversation has become long, so I'm handing it to a human agent who will continue it."
@@ -357,7 +359,7 @@ class Engine:
         self._append(cid, msg)
         return [*out, msg]
 
-    def _call(self, llm: Any, remaining: float, *args: Any, **kw: Any) -> Any:
+    def _call(self, llm: Any, remaining: float, where: tuple[str, int, int], *args: Any, **kw: Any) -> Any:
         if not self._slots.acquire(blocking=False):
             raise _AtCapacity()
         try:
@@ -366,7 +368,22 @@ class Engine:
             self._slots.release()
             raise
         fut.add_done_callback(lambda _f: self._slots.release())  # the slot frees when the call really ends
-        return fut.result(timeout=remaining)
+        try:
+            return fut.result(timeout=remaining)
+        except FutureTimeout:
+            # the customer stopped waiting, but the provider may still answer and bill: when it does, its cost is
+            # recorded on the conversation, so the client's spend total includes abandoned calls
+            fut.add_done_callback(lambda f: self._late_span(where, f))
+            raise
+
+    def _late_span(self, where: tuple[str, int, int], fut: Any) -> None:
+        cid, turn, step = where
+        if fut.cancelled() or fut.exception() is not None:
+            return
+        r = fut.result()
+        self._span(cid, turn, "llm", "agent_step_abandoned", r.latency_s * 1000, step=step, ok=False,
+                   error="completed_after_deadline", input_tokens=r.input_tokens, output_tokens=r.output_tokens,
+                   cost_usd=r.cost_usd)
 
     def _run(self, cid: str, turn: int, token: str | None = None) -> list[dict[str, Any]]:
         conv = self.conversation(cid)
@@ -395,10 +412,18 @@ class Engine:
             for attempt in range(3):
                 t0 = time.perf_counter()
                 remaining = deadline - time.monotonic()
+                if self._over_spend(conv):
+                    # checked before every model call, not once per message: a long turn, a click or a second
+                    # conversation of the same client stops at the cap (overshoot <= the calls already in flight)
+                    self._span(cid, turn, "llm", "agent_step", 0.0, step=step, ok=False, error="spend_cap")
+                    msg = {"role": "assistant", "content": SPEND_CAP_TEXT}
+                    self._append(cid, msg)
+                    return [*out, msg]
                 try:
                     if remaining <= 0:
                         raise FutureTimeout()
-                    resp = self._call(llm, remaining, sys_text, prompt, schema=tools_schema(TOOL_NAMES),
+                    resp = self._call(llm, remaining, (cid, turn, step), sys_text, prompt,
+                                      schema=tools_schema(TOOL_NAMES),
                                       sample=f"{sample}" if attempt == 0 else f"{sample}:retry{attempt}",
                                       tag=f"service:{version}")
                 except _AtCapacity:
