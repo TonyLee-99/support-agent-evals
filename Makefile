@@ -5,7 +5,10 @@ BACKEND ?= anthropic
 SCEN_N ?= 10
 VERSION ?= v3
 
-.PHONY: init check lint types test widget gate verify tau2 dev ablations scenarios flywheel regress dashboard screenshots reproduce
+# Round 4 (docs/PREREG_round4.md): claude -p only, at most 2 simulations at a time.
+R4 = SE_MAX_CLAUDE_PROCS=2 uv run python -m support_evals.bench.run --backend claude_cli --workers 1
+
+.PHONY: round4-e1 round4-e3 init check lint types test widget gate verify tau2 dev ablations scenarios flywheel regress dashboard screenshots reproduce
 
 init:
 	./scripts/fetch_tau2.sh
@@ -69,3 +72,15 @@ screenshots: dashboard
 	uv run python scripts/screenshots.py
 
 reproduce: tau2 dev scenarios flywheel regress dashboard
+
+round4-e1:
+	uv run python scripts/check_freeze.py
+	$(R4) --agent llm_agent --split devplus --trials 1 --trial-offset 2 --run-id llm_agent_devplus_t2 & \
+	$(R4) --agent llm_agent --split devplus --trials 2 --model claude-sonnet-5-5 --run-id e1_sonnet_devplus_k2; wait
+	uv run python -m support_evals.report round4
+
+round4-e3:
+	uv run python scripts/check_freeze.py
+	$(R4) --agent llm_agent --split heldout74 --trials 1 --run-id e3_llm_agent_heldout74 & \
+	$(R4) --agent guarded_llm_agent --split heldout74 --trials 1 --run-id e3_guarded_heldout74; wait
+	uv run python -m support_evals.report round4

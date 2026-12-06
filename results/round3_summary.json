@@ -169,7 +169,27 @@
    "p_boot_le_0": 0.552
   },
   "rule": "GO iff paired pass^1 lift >= +0.08 and CI lower bound > 0",
-  "verdict": "NO-GO"
+  "verdict": "NO-GO",
+  "sensitivity_agent_errors_as_failures": {
+   "lost_sims_scored_0": {
+    "baseline": 0,
+    "policy_agent_r3": 9
+   },
+   "paired_pass^1": {
+    "k": 1,
+    "n_tasks": 40,
+    "diff": -0.05,
+    "ci95": [
+     -0.15,
+     0.05
+    ],
+    "tasks_better": 6,
+    "tasks_worse": 10,
+    "tasks_same": 24,
+    "p_boot_le_0": 0.877
+   },
+   "verdict": "NO-GO"
+  }
  },
  "native_cost_estimate": {
   "measured_usd_per_sim_baseline": 0.00777,

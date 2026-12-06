@@ -190,6 +190,29 @@ def invalid_rate(run: str) -> dict[str, Any]:
     return {"agent_calls": calls, "invalid": bad, "rate": round(bad / calls, 4) if calls else None}
 
 
+_INFRA = ("usage limit", "failed to authenticate", "rate limit", "timeout", "timed out", "connection reset",
+          "is_error=true", "claude cli failed")
+
+
+def is_infra_error(text: str) -> bool:
+    """Infrastructure faults are re-run, never scored. Anything raised by agent code or agent output is the
+    agent's failure (docs/PREREG_round4.md, missing-data rule)."""
+    t = text.lower()
+    return any(s in t for s in _INFRA)
+
+
+def with_agent_errors_as_failures(run: str, bt: dict[str, list[int]]) -> tuple[dict[str, list[int]], int]:
+    """Add a 0 for every planned simulation that never completed because of an agent-caused error."""
+    sims = load_sims(R / "tau2" / run)
+    kept = {(x["task_id"], x["se_trial"]) for x in sims}
+    lost = {(e["task_id"], e["trial"]) for e in _meta(run).get("errors", []) if not is_infra_error(e["error"])}
+    lost -= kept
+    out = {t: list(v) for t, v in bt.items()}
+    for tid, _ in sorted(lost):
+        out.setdefault(tid, []).append(0)
+    return out, len(lost)
+
+
 def round3() -> None:
     out: dict[str, Any] = {"prereg": "docs/PREREG_round3.md", "dev": {}, "test": None}
     for run in ("llm_agent_dev30", "policy_agent_dev30", "policy_agent_r3_dev30", "policy_agent_r3b_dev30",
@@ -219,6 +242,13 @@ def round3() -> None:
                        "paired_pass^1": d1, "paired_pass^2": paired(ba, bb, 2),
                        "rule": "GO iff paired pass^1 lift >= +0.08 and CI lower bound > 0",
                        "verdict": "GO" if d1["diff"] >= 0.08 and d1["ci95"][0] > 0 else "NO-GO"}
+        # INC-10 sensitivity: the simulations lost to the claim-check crash scored as failures
+        bb0, n_lost = with_agent_errors_as_failures("policy_agent_r3_devplus_k2", bb)
+        ba0, n_lost_a = with_agent_errors_as_failures("llm_agent_devplus_k2", ba)
+        s1 = paired(ba0, bb0, 1)
+        out["gate"]["sensitivity_agent_errors_as_failures"] = {
+            "lost_sims_scored_0": {"baseline": n_lost_a, "policy_agent_r3": n_lost}, "paired_pass^1": s1,
+            "verdict": "GO" if s1["diff"] >= 0.08 and s1["ci95"][0] > 0 else "NO-GO"}
     # native cost per simulation, measured on the dev check (agent + user sim + NL grader)
     import glob as _g
     cost = 0.0
@@ -229,7 +259,11 @@ def round3() -> None:
                 cost += r["response"].get("cost_usd", 0.0)
     nat = [x for x in ("native_smoke", "llm_agent_dev10_native") if (R / "tau2" / x / "sims.jsonl.gz").exists()]
     n_sims = sum(len(load_sims(R / "tau2" / x)) for x in nat)
-    if n_sims:
+    prev = R / "round3_summary.json"
+    if cost == 0.0 and prev.exists() and "native_cost_estimate" in json.loads(prev.read_text()):
+        # the live response cache that priced these calls is not kept in the repo; keep the recorded estimate
+        out["native_cost_estimate"] = json.loads(prev.read_text())["native_cost_estimate"]
+    elif n_sims:
         per = cost / n_sims
         out["native_cost_estimate"] = {
             "measured_usd_per_sim_baseline": round(per, 5), "assumed_policy_overhead": 1.15,
@@ -242,9 +276,102 @@ def round3() -> None:
               out["test"]["comparison"]["pass^1"])
 
 
+ONE_SHOT = {"exchange_delivered_order_items", "modify_pending_order_items"}
+
+
+def _arm(runs: list[tuple[str, list[int] | None]]) -> tuple[dict[str, list[int]], dict[str, Any]] | None:
+    """Merge (run, trials) parts into one arm; None if any part has not been run."""
+    bt: dict[str, list[int]] = defaultdict(list)
+    info: dict[str, Any] = {"runs": [], "cli_versions": [], "wall_s": [], "list_usd": 0.0, "live_calls": 0}
+    for run, trials in runs:
+        if not (R / "tau2" / run / "sims.jsonl.gz").exists():
+            return None
+        sims = load_sims(R / "tau2" / run)
+        for t, v in successes_by_task(sims, trials=trials).items():
+            bt[t] += v
+        m = _meta(run)
+        st = m.get("adapter_stats", {})
+        info["runs"].append(run)
+        info["cli_versions"].append(m.get("cli_version"))
+        info["wall_s"] += [x["se_wall_s"] for x in sims if trials is None or x["se_trial"] in trials]
+        info["list_usd"] += sum(v for k, v in st.items() if k.endswith("live_list_usd_micro")) / 1e6
+        info["live_calls"] += sum(v for k, v in st.items() if k.endswith(":live"))
+    return dict(bt), info
+
+
+def _compare(a_parts, b_parts, ks: list[int], tasks: list[str] | None = None) -> dict[str, Any]:
+    a, b = _arm(a_parts), _arm(b_parts)
+    if a is None or b is None:
+        return {"status": "not run"}
+    (ba, ia), (bb, ib) = a, b
+    if tasks is not None:
+        ba = {t: v for t, v in ba.items() if t in tasks}
+        bb = {t: v for t, v in bb.items() if t in tasks}
+    out: dict[str, Any] = {"status": "done", "arms": {}}
+    for name, bt, info in (("A", ba, ia), ("B", bb, ib)):
+        out["arms"][name] = {**summarize(bt, ks), "runs": info["runs"], "cli_versions": info["cli_versions"],
+                             "mean_wall_s": round(float(np.mean(info["wall_s"])), 1) if info["wall_s"] else None,
+                             "live_calls": info["live_calls"], "list_price_usd": round(info["list_usd"], 4)}
+    out["paired"] = {f"pass^{k}": paired(ba, bb, k) for k in ks}
+    # missing-data rule: agent-caused errors scored as failures (primary) vs dropped (reported next to it)
+    a0, b0 = dict(ba), dict(bb)
+    lost = {}
+    for name, parts, target in (("A", a_parts, a0), ("B", b_parts, b0)):
+        n = 0
+        for run, _ in parts:
+            merged, k = with_agent_errors_as_failures(run, {})
+            for t, v in merged.items():
+                if tasks is None or t in tasks:
+                    target.setdefault(t, []).extend(v)
+            n += k
+        lost[name] = n
+    out["agent_errors_scored_0"] = lost
+    out["primary_pass^1"] = paired(a0, b0, 1)
+    return out
+
+
+def round4() -> None:
+    tasks = load_tasks_json()
+    out: dict[str, Any] = {"prereg": "docs/PREREG_round4.md", "freeze": "results/agent_freeze_r4.json"}
+    e1 = _compare([("llm_agent_devplus_k2", [0, 1]), ("llm_agent_devplus_t2", [2])],
+                  [("e1_sonnet_devplus_k2", None)], [1, 2])
+    if e1["status"] == "done":
+        p = e1["primary_pass^1"]
+        e1["verdict"] = "detected" if p["ci95"][0] > 0 else "harm" if p["ci95"][1] < 0 else "not detected"
+        old = _arm([("llm_agent_devplus_k2", [0, 1])])
+        new = _arm([("llm_agent_devplus_t2", [2])])
+        assert old is not None and new is not None
+        m_old = np.mean([np.mean(v) for v in old[0].values()])
+        m_new = np.mean([np.mean(v) for v in new[0].values()])
+        e1["drift_check"] = {"trials_0_1_pass^1": round(float(m_old), 4), "trial_2_pass^1": round(float(m_new), 4),
+                             "flagged": bool(abs(m_new - m_old) >= 0.15)}
+    out["E1_positive_control"] = {"question": "Sonnet vs Haiku as tau2's default agent, same CLI interface, devplus",
+                                  **e1}
+    e3 = _compare([("e3_llm_agent_heldout74", None)], [("e3_guarded_heldout74", None)], [1])
+    if e3["status"] == "done":
+        p = e3["primary_pass^1"]
+        e3["verdict"] = "supported" if p["ci95"][0] > 0 else "harm" if p["ci95"][1] < 0 else "no detectable effect"
+        stratum = [t for t in json.loads((R / "splits" / "heldout74.json").read_text())["task_ids"]
+                   if any(a["name"] in ONE_SHOT for a in tasks[t]["evaluation_criteria"]["actions"])]
+        e3["stratum_one_shot"] = {"n_tasks": len(stratum),
+                                  **_compare([("e3_llm_agent_heldout74", None)], [("e3_guarded_heldout74", None)],
+                                             [1], tasks=stratum)}
+        guards = [len(x.get("se_guard_log", [])) for x in load_sims(R / "tau2" / "e3_guarded_heldout74")]
+        e3["guard_interventions_per_sim"] = round(float(np.mean(guards)), 3)
+    out["E3_write_guard"] = {"question": "tau2 default agent + code write guard vs without, 74 held-out tasks", **e3}
+    (R / "round4_summary.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps({k: (v.get("status"), v.get("verdict")) for k, v in out.items() if isinstance(v, dict)}))
+
+
+def load_tasks_json() -> dict[str, dict[str, Any]]:
+    p = ROOT / "third_party" / "tau2-bench" / "data" / "tau2" / "domains" / "retail" / "tasks.json"
+    return {t["id"]: t for t in json.loads(p.read_text())}
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
-    {"tau2": tau2, "ablations": ablations, "scenarios": scenarios, "ledger": ledger, "round3": round3}.get(
+    {"tau2": tau2, "ablations": ablations, "scenarios": scenarios, "ledger": ledger, "round3": round3,
+     "round4": round4}.get(
         cmd, lambda: None)()
     if cmd == "judge":
         judge_run(sys.argv[2])
